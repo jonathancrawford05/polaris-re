@@ -25796,4 +25796,6 @@ Added to `polaris_re/core/verification.py`: an engine-against-itself comparison 
 
 **What the page does differently.** `bam` now takes quasipoisson, gaussian and thin-plate terms, and has a summary. Formulas may use `te()`, `t2()`, `sz`, `fs`, `ps`, `cc` and numeric columns. The curve of every level of a factor-`by` smooth is drawn; before, every level after the first was drawn as 0 (a defect in `effects.py`, present on `main`, not an engine difference).
 
+**Removed from `cost_model`.** `bam_refusal` is gone, because `hgam`'s `bam` fits every family the page offers and thin-plate terms, and `pre_run_warning` no longer takes `formula=` / `family=`, which only it read. Callers outside this repository need the same edit. A refusal is now `hgam`'s own, shown when the fit runs.
+
 **MEASUREMENT (two versions of one lineage, not parity).** 40 synthetic fits (4 formulas, 5 families, `gam` / `bam`): `hgam` fitted 40, the engine here 29. On those 29 `eta` differs by at most 4.0e-3. The run-time estimates on the page were measured on the engine here; one synthetic fit of 110,000 rows and 75 coefficients took 15.1 s against 13.3 s (`gam`) and 1.1 s against 1.6 s (`bam`), so they are kept, with a line saying what they were measured on.

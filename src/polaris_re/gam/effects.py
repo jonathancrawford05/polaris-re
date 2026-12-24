@@ -214,7 +214,7 @@ def partial_effects(fit: GamFit, data: pl.DataFrame, points: int = 50) -> list[P
             n = grid.size
             cols, _ = _reference_columns(fit, data, n, {smooth_vars[0], *factors})
             cols[smooth_vars[0]] = grid
-            for f in factors:
+            for f in factors:  # exactly one for sz / fs, none for any other smooth
                 cols[f] = np.full(n, code if code is not None else 0, dtype=np.int64)
             if term.by_factor is not None:
                 # not one of term.variables: without this the block is the zero mask of level 0

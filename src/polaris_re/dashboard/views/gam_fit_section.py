@@ -227,7 +227,8 @@ def render_gam_section(cells: pl.DataFrame, basis: str = "count") -> None:
     st.divider()
     st.header("GAM (HGAM fitter) — read-only")
     st.caption(
-        f"Fits the `hgam` package ({HGAM_VERSION}, mgcv parity) on the loaded data. This is a "
+        f"Fits the `hgam` package ({HGAM_VERSION}) on the loaded data. `hgam` is tested against "
+        "R's mgcv in its own repository; that comparison is not re-run here. This is a "
         "DIFFERENT model from the experience GAM above; numbers here are labelled with their "
         "engine. Nothing on this section feeds pricing."
     )
