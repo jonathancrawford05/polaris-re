@@ -1,9 +1,10 @@
 """Partial effects and the improvement surface from a fitted HGAM — dashboard slice D2
 (``docs/PLAN_gam_dashboard.md`` §4, ADR-263).
 
-Two read-only derived quantities of a :class:`~polaris_re.gam.GamFit`. Nothing here is a
-new fitting formula and nothing feeds pricing; both are MEASUREMENTS of the fitted model
-(own criterion) unless a test compares them to a closed form (``truth_recovery_claim``).
+Two read-only derived quantities of a :class:`~polaris_re.gam.hgam_adapter.GamFit` (a fit by the
+published ``hgam`` package). Nothing here is a new fitting formula and nothing feeds pricing;
+both are MEASUREMENTS of the fitted model (own criterion) unless a test compares them to a
+closed form (``truth_recovery_claim``).
 
 **Partial effect** of a term: ``B(grid) @ beta[block]``, the term's design block at a grid
 times its own coefficients. Reference (``plot.gam``'s convention): the intercept, the
@@ -11,8 +12,8 @@ offset and every other term are excluded; a smooth term is already centred by th
 sum-to-zero constraint absorbed from the TRAINING rows (so it is centred over the training
 data, not over the grid). The band is ``z * se`` with ``se = sqrt(diag(B Vp_block B^T))``,
 ``Vp_block`` the term's own block of :meth:`GamFit.vcov` (conditional ``Vp``). A numeric
-``by`` term is shown per unit of ``by`` (``by = 1``); a factor-``by`` / ``sz`` term gets one
-effect per level; a factor term (``re``, ``parametric``) one value per level combination
+``by`` term is shown per unit of ``by`` (``by = 1``); a factor-``by`` / ``sz`` / ``fs`` term gets
+one effect per level; a factor term (``re``, ``parametric``) one value per level combination
 (the reference level is 0 by construction).
 
 **Improvement surface** ``MI_x(y) = 1 - exp(eta(x, y) - eta(x, y - step))``, the definition
@@ -22,7 +23,7 @@ differenced, so with a `q_base` offset (`log_expected`) the surface is the year-
 change in the A/E multiplier on `q_base`: it equals total improvement only if `q_base` does
 not itself vary by calendar year (true for a static select-and-ultimate base). The band is
 the delta method on the linear contrast ``d = D beta`` with ``D = X(x, y) - X(x, y - step)``
-(two rows of :func:`~polaris_re.analytics.gam_predict.predict_design`) and
+(two rows of :func:`~polaris_re.gam.hgam_adapter.predict_design`) and
 ``Var(d) = D Vp D^T`` — never two independent pointwise standard errors, because the
 covariance between the two points is the whole point. ``MI`` is monotone decreasing in
 ``d``, so the band maps through ``1 - exp(d +- z se)``. Other numeric covariates sit at the
@@ -38,15 +39,13 @@ from typing import Literal
 import numpy as np
 import polars as pl
 
-from polaris_re.analytics.gam_predict import predict_design, predict_term_design
-from polaris_re.analytics.gam_term_spec import TermSpec
 from polaris_re.core.exceptions import PolarisValidationError
 from polaris_re.core.verification import (
     ComparedQuantity,
     ComparisonProvenance,
     VerificationClaim,
 )
-from polaris_re.gam.api import GamFit
+from polaris_re.gam.hgam_adapter import GamFit, TermSpec, predict_design, predict_term_design
 
 __all__ = [
     "ImprovementSurface",
@@ -164,6 +163,8 @@ def partial_effects(fit: GamFit, data: pl.DataFrame, points: int = 50) -> list[P
             cols, _ = _reference_columns(fit, data, n, set(factors))
             for j, v in enumerate(factors):
                 cols[v] = np.array([c[j] for c in combos], dtype=np.int64)
+            if term.by is not None:
+                cols[term.by] = np.ones(n, dtype=np.float64)
             block = predict_term_design(state, cols)
             eff, se = _effect_and_se(fit, index, block, vcov)
             labels = tuple(":".join(names[j][c[j]] for j in range(len(factors))) for c in combos)
@@ -205,18 +206,19 @@ def partial_effects(fit: GamFit, data: pl.DataFrame, points: int = 50) -> list[P
             )
             continue
         grid = _grid(data, smooth_vars[0], points)
-        # one curve for a plain / numeric-by / factor-by(level) term; one per level for sz
+        # one curve for a plain / numeric-by / factor-by(level) term; one per level for sz / fs
         level_codes: list[tuple[str, int | None]] = [("", None)]
-        if term.basis == "sz":
+        if term.basis in ("sz", "fs"):
             level_codes = [(lv, i) for i, lv in enumerate(fit.factor_levels[factors[0]])]
         for lvl, code in level_codes:
             n = grid.size
             cols, _ = _reference_columns(fit, data, n, {smooth_vars[0], *factors})
             cols[smooth_vars[0]] = grid
             for f in factors:
-                cols[f] = np.full(
-                    n, code if code is not None and f == factors[0] else (term.by_level or 0)
-                ).astype(np.int64)
+                cols[f] = np.full(n, code if code is not None else 0, dtype=np.int64)
+            if term.by_factor is not None:
+                # not one of term.variables: without this the block is the zero mask of level 0
+                cols[term.by_factor] = np.full(n, term.by_level, dtype=np.int64)
             if term.by is not None:
                 cols[term.by] = np.ones(n, dtype=np.float64)
             block = predict_term_design(state, cols)

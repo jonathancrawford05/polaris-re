@@ -20,9 +20,8 @@ import numpy as np
 import polars as pl
 
 from polaris_re.core.exceptions import PolarisValidationError
-from polaris_re.gam.api import GamFit
 from polaris_re.gam.effects import ImprovementSurface
-from polaris_re.gam.summary import SATURATION_THRESHOLD
+from polaris_re.gam.hgam_adapter import SATURATION_THRESHOLD, GamFit
 
 __all__ = [
     "MASK_BAND_MULTIPLE",

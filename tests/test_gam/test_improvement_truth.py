@@ -10,8 +10,8 @@ import numpy as np
 import polars as pl
 import pytest
 
-from polaris_re.gam import GamFit, gam
 from polaris_re.gam.effects import improvement_surface, truth_recovery_claim
+from polaris_re.gam.hgam_adapter import GamFit, gam
 
 B0, B1 = 0.02, 0.0005
 AGES = np.arange(40, 71)

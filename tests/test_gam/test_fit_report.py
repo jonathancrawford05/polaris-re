@@ -10,7 +10,6 @@ import polars as pl
 import pytest
 
 from polaris_re.core.exceptions import PolarisValidationError
-from polaris_re.gam import gam
 from polaris_re.gam.effects import ImprovementSurface, improvement_surface
 from polaris_re.gam.fit_report import (
     MASK_BAND_MULTIPLE,
@@ -23,7 +22,7 @@ from polaris_re.gam.fit_report import (
     saturation_lines,
     term_saturation,
 )
-from polaris_re.gam.summary import SmoothSummary
+from polaris_re.gam.hgam_adapter import SmoothSummary, gam
 
 
 def test_constants_are_the_preregistered_values() -> None:

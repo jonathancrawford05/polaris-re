@@ -7,6 +7,7 @@ before any fit, a fit only runs on the explicit button, a refusal is shown by na
 
 import dataclasses
 
+import numpy as np
 import polars as pl
 import pytest
 
@@ -50,22 +51,36 @@ def test_gam_run_fits_and_profiles() -> None:
 
 
 def test_refusal_is_a_result_with_the_construct_named() -> None:
-    res = run_gam_request(
-        _data(), "death_count ~ te(attained_age, calendar_year)", "poisson", "gam"
-    )
+    res = run_gam_request(_data(), "death_count ~ s(attained_age, calendar_year)", "poisson", "gam")
     assert res.fit is None
-    assert "te" in (res.message or "")
+    assert "s(attained_age, calendar_year)" in (res.message or "")
 
 
 def test_bam_is_not_silently_replaced_by_gam() -> None:
     res = run_gam_request(
         _data(),
-        'death_count ~ s(attained_age, bs="cr", k=6) + offset(log_exposure)',
-        "gaussian",
+        'death_count ~ calendar_year + s(calendar_year, bs="cr", k=5) + offset(log_exposure)',
+        "poisson",
         "bam",
     )
-    assert res.fit is None
+    assert res.fit is None  # a numeric term that is also a smooth's covariate: gam only
     assert res.engine == "bam"
+
+
+def test_bam_fits_every_family_the_page_offers_with_bam() -> None:
+    d = _data()
+    counts = 'death_count ~ s(attained_age, bs="cr", k=6) + offset(log_exposure)'
+    for family in ("poisson", "quasipoisson", "gaussian"):
+        res = run_gam_request(d, counts, family, "bam")
+        assert res.fit is not None, (family, res.message)
+        assert res.fit.fit_method == "fREML-discrete"
+    rng = np.random.default_rng(5)
+    x = rng.uniform(0, 1, 400)
+    df = pl.DataFrame({"x": x, "y": (rng.uniform(size=400) < 0.2 + 0.5 * x).astype(float)})
+    for family in ("binomial", 'binomial(link="cloglog")'):
+        res = run_gam_request(df, 'y ~ s(x, bs="cr", k=5)', family, "bam")
+        assert res.fit is not None, (family, res.message)
+        assert res.fit.fit_method == "fREML-discrete"
 
 
 @pytest.mark.skipif(AppTest is None, reason="streamlit.testing.v1 not available")
@@ -518,3 +533,72 @@ def test_page_amount_basis_leads_with_death_amount_and_quasipoisson() -> None:
     at.run()
     assert not at.exception
     assert any("Improvement surface MI_x(y)" in s.value for s in at.subheader)
+
+
+# --- the published hgam package behind the page -------------------------------------------
+
+
+@pytest.mark.skipif(AppTest is None, reason="streamlit.testing.v1 not available")
+def test_page_opens_with_install_instructions_when_hgam_is_absent(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import importlib.util
+
+    real = importlib.util.find_spec
+    monkeypatch.setattr(
+        importlib.util,
+        "find_spec",
+        lambda name, package=None: None if name == "hgam" else real(name, package),
+    )
+    at = AppTest.from_file(APP, default_timeout=60)
+    at.run()
+    at.sidebar.radio[0].set_value("Mortality Improvement")
+    at.run()
+    assert not at.exception
+    assert any("optional `hgam` package" in i.value for i in at.info)
+    assert not any(b.key == "gam_run" for b in at.button)
+    assert any("Legacy model" in e.label for e in at.expander)  # the rest of the page is there
+
+
+def test_a_bam_fit_that_did_not_converge_is_a_failure_with_a_hint(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from polaris_re.dashboard.views import gam_fit_section as section
+
+    d = _data()
+    f = 'death_count ~ s(attained_age, bs="cr", k=6) + offset(log_exposure)'
+    good = {e: run_gam_request(d, f, "poisson", e).fit for e in ("gam", "bam")}
+    assert good["gam"] is not None and good["bam"] is not None
+    monkeypatch.setattr(
+        section,
+        "gam",
+        lambda *a, discrete=False, **k: dataclasses.replace(
+            good["bam" if discrete else "gam"], converged=False
+        ),
+    )
+    res = run_gam_request(d, f, "poisson", "bam")
+    assert res.fit is None and "did not converge" in (res.message or "")
+    hint = section.failure_hint(res.message or "")
+    assert hint is not None and "never switches engines" in hint
+    # an unconverged gam fit is still shown, flagged, as before
+    assert run_gam_request(d, f, "poisson", "gam").fit is not None
+
+
+@pytest.mark.skipif(AppTest is None, reason="streamlit.testing.v1 not available")
+def test_page_shows_a_t2_fit_without_the_parts_hgam_refuses() -> None:
+    def app() -> None:
+        import numpy as np
+        import polars as pl
+
+        from polaris_re.dashboard.views.gam_fit_section import _show, run_gam_request
+
+        rng = np.random.default_rng(2)
+        x, z = rng.uniform(0, 6, 500), rng.uniform(0, 1, 500)
+        d = pl.DataFrame({"x": x, "z": z, "y": np.sin(x) * z + rng.normal(0, 0.5, 500)})
+        f = "y ~ t2(x, z)"
+        _show(run_gam_request(d, f, "gaussian", "bam"), d, f)
+
+    at = AppTest.from_function(app, default_timeout=60)
+    at.run()
+    assert not at.exception
+    assert any("No partial effects" in i.value and "t2" in i.value for i in at.info)

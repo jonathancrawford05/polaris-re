@@ -18,7 +18,7 @@ import time
 import numpy as np
 import polars as pl
 
-from polaris_re.gam import gam
+from polaris_re.gam.hgam_adapter import gam
 
 FORMULA = 's(age, bs="cr", k=10) + s(year, bs="cr", k=8) + sex + offset(log_exposure)'
 
@@ -91,7 +91,7 @@ def main() -> None:
         [
             sys.executable,
             "-c",
-            "import resource,polaris_re.gam;"
+            "import resource,polaris_re.gam.hgam_adapter;"
             "print(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss)",
         ],
         capture_output=True,

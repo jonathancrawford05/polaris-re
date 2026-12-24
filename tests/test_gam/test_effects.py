@@ -7,8 +7,8 @@ import polars as pl
 import pytest
 
 from polaris_re.core.exceptions import PolarisValidationError
-from polaris_re.gam import gam
 from polaris_re.gam.effects import improvement_surface, partial_effects
+from polaris_re.gam.hgam_adapter import gam, predict_design
 
 
 def _frame(seed: int = 3, n: int = 600) -> pl.DataFrame:
@@ -40,8 +40,6 @@ def test_partial_effects_sum_with_intercept_to_the_link_prediction() -> None:
     d = _frame()
     fit = gam('y ~ f + s(x, bs="cr", k=10)', d, "gaussian")
     # at the training rows: intercept + sum of term blocks == predict (closed identity)
-    from polaris_re.analytics.gam_predict import predict_design
-
     cols = fit.encode(d)
     x = predict_design(fit.model, fit.term_states, cols)
     np.testing.assert_allclose(x @ fit.coef_full, fit.predict(d, "link"), rtol=1e-12, atol=1e-12)

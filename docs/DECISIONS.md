@@ -25776,3 +25776,24 @@ Seeds: 20260101 + i. Nothing is tuned between runs; a failing seed is a result.
 Added to `polaris_re/core/verification.py`: an engine-against-itself comparison (rescaled copy, thread axis, own criterion). `is_parity_evidence` False, `has_two_producers` False (so the same function may be named on both sides), its own `measurement_quantities` group, and a headline that says "Own-criterion measurement — NOT parity" (or appends the clause beside other kinds). It is not folded into `harness_quantities`, which stays ECHO/TRANSPORT. This supersedes amendment 1's use of ECHO for `scale_invariance_claim()`, which now declares MEASUREMENT. Tests: `tests/test_core/test_verification.py`. Existing claims' headlines are unchanged (no existing producer uses the new member).
 
 *Note (2026-11-14, review round 4):* `docs/ROUTINE_MGCV_PARITY.md` (5b.c and the PR-title rule) and `docs/VERIFICATION_STANDARD.md` (§3.3, §3.4) were updated to list `MEASUREMENT` and `REFERENCE_INTERNAL`.
+
+
+## ADR-268: the dashboard's HGAM section fits with the published `hgam` package (PROPOSED)
+
+**Status:** PROPOSED 2026-12-24. No pricing path touched. No comparison with `mgcv` was made here, so nothing below is parity evidence (ADR-193).
+
+**Context.** The GAM engine developed in this repository moved to its own package, `hgam` (PyPI, 0.3.0). Keeping two copies means every fix lands twice. The only caller of the engine outside its own code and tests is the HGAM section of the experience-improvement page.
+
+**Decision.**
+1. `polaris_re/gam/hgam_adapter.py` is the one module that imports `hgam`: Polars frames in, `PolarisValidationError` / `PolarisComputationError` out. `effects.py`, `fit_report.py`, `cost_model.py` and the dashboard section use it.
+2. The engine in this repository stays, unchanged, until a second PR deletes it. `polaris_re.gam.gam` (package level), the user guide, the notebook, the parity report and the `mgcv-conformance` workflow still mean that engine; they move or go together in that PR. Nothing dispatches between the two at run time: a fit from `polaris_re.gam.gam` is not an input to `effects.py` any more.
+3. `hgam` is an optional extra of its own, not part of `[dashboard]`: it is GPL-2.0-or-later (a derivative of `mgcv`) and this project is MIT. Without it `polaris_re` imports, the page opens, and the section says how to install it. `uv sync --all-extras`, and so CI and the Docker image, does install it.
+4. The version is capped (`>=0.3.0,<0.4`) because the adapter reads `hgam.engine` and `hgam.frontend`, which are not `hgam`'s documented API.
+
+**A constant offset in `bam`.** `hgam` 0.3.0 refuses a discrete fit when a numeric column, the offset included, has one distinct value: R pads short columns with `sample(x, ...)`, which for a single number draws from `1:x`, and that is not ported. The fit never reads an offset's padding, so the refusal is not needed there. The adapter moves one entry of a constant offset or weights column by one unit in the last place. `eta` then equals that of the same fit without the offset (closed form, `test_hgam_adapter.py`), and the truth-recovery tests that use equal exposure pass with their bounds unchanged. The fix belongs in `hgam`; `_two_valued` goes when it is there.
+
+**`bam` fits that do not converge.** On 96 synthetic draws of the page's formula with ordinary, varying exposure and a truth that is linear in year, `hgam`'s `bam` stopped unconverged on 9 and this repository's engine raised "not positive definite" on 16. An unconverged fit can be off by more than 1 on the log scale, so the page reports it as a failure with the same options as before, rather than drawing it. Whether `mgcv` converges on those draws was not checked.
+
+**What the page does differently.** `bam` now takes quasipoisson, gaussian and thin-plate terms, and has a summary. Formulas may use `te()`, `t2()`, `sz`, `fs`, `ps`, `cc` and numeric columns. The curve of every level of a factor-`by` smooth is drawn; before, every level after the first was drawn as 0 (a defect in `effects.py`, present on `main`, not an engine difference).
+
+**MEASUREMENT (two versions of one lineage, not parity).** 40 synthetic fits (4 formulas, 5 families, `gam` / `bam`): `hgam` fitted 40, the engine here 29. On those 29 `eta` differs by at most 4.0e-3. The run-time estimates on the page were measured on the engine here; one synthetic fit of 110,000 rows and 75 coefficients took 15.1 s against 13.3 s (`gam`) and 1.1 s against 1.6 s (`bam`), so they are kept, with a line saying what they were measured on.

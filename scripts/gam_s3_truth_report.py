@@ -13,7 +13,7 @@ import test_improvement_truth_sharp as t
 
 from polaris_re.core.exceptions import PolarisComputationError
 from polaris_re.core.verification import evidence_markdown
-from polaris_re.gam import gam
+from polaris_re.gam.hgam_adapter import gam
 
 
 def main() -> None:
