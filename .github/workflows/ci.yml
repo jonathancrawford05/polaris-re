@@ -145,6 +145,7 @@ jobs:
         uses: docker/build-push-action@v6
         with:
           context: .
+          # Do not set to true without resolving the licensing re-decision in ADR-268 (image contains GPL hgam).
           push: false
           tags: polaris-re:ci-${{ github.sha }}
           cache-from: type=gha

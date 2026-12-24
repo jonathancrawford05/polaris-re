@@ -223,7 +223,8 @@ image, gates `eta` 2e-2 / `edf` 1 / relative `se.fit` 2e-2). See the
 This engine now lives in its own package, [`hgam`](https://pypi.org/project/hgam/), and the
 dashboard's HGAM section fits with that package. It is the optional extra `hgam`
 (GPL-2.0-or-later, while Polaris RE is MIT), so it is installed only by `--extra hgam` or
-`--all-extras`. The copy described here stays until it is removed in a later change (ADR-268).
+`--all-extras`. The Docker image includes it; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+The copy described here stays until it is removed in a later change (ADR-268).
 
 ```python
 from polaris_re.gam import GUIDE_FAMILY, GUIDE_FORMULA, gam, load_guide_example
@@ -516,4 +517,4 @@ See [`docs/QUICKSTART.md`](docs/QUICKSTART.md) for local and Codespace setup.
 
 ## License
 
-MIT
+MIT. The optional extra `hgam` is GPL-2.0-or-later; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
