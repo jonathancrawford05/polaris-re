@@ -602,3 +602,33 @@ def test_page_shows_a_t2_fit_without_the_parts_hgam_refuses() -> None:
     at.run()
     assert not at.exception
     assert any("No partial effects" in i.value and "t2" in i.value for i in at.info)
+
+
+# ---------------------------------------------------------------------------
+# ADR-268: deviance explained is not comparable between the engines
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.skipif(AppTest is None, reason="streamlit.testing.v1 not available")
+@pytest.mark.parametrize("engine", ["gam", "bam"])
+def test_deviance_explained_note_is_shown_and_true(engine: str) -> None:
+    """The note is under the summary for either engine, and the summary behaves as it says:
+    the null deviance is taken at the mean count for ``bam`` and at the exposure-scaled mean
+    rate for ``gam`` (both Poisson closed forms, so neither comes from ``hgam``)."""
+    from polaris_re.dashboard.views.gam_fit_section import DEVIANCE_EXPLAINED_NOTE
+
+    d = _data()
+    res = run_gam_request(d, _R04_FORMULA, "poisson", engine)  # type: ignore[arg-type]
+    assert res.fit is not None, res.message
+
+    y = d["death_count"].to_numpy().astype(float)
+    exposure = np.exp(d["log_exposure"].to_numpy())
+    mu = np.full_like(y, y.mean()) if engine == "bam" else exposure * y.sum() / exposure.sum()
+    ylogy = np.where(y > 0, y * np.log(np.where(y > 0, y, 1.0) / mu), 0.0)
+    expected = 2.0 * float(np.sum(ylogy - (y - mu)))
+    assert res.fit.summary().null_deviance == pytest.approx(expected, rel=1e-6)
+
+    at = AppTest.from_function(_show_app, args=(res, d, _R04_FORMULA), default_timeout=60)
+    at.run()
+    assert not at.exception
+    assert DEVIANCE_EXPLAINED_NOTE in [c.value for c in at.caption]
