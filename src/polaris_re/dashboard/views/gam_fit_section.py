@@ -359,13 +359,13 @@ def failure_hint(message: str) -> str | None:
     return None
 
 
-# Substrings identifying NumPy/SciPy numerical warnings raised during REML optimisation (R-04).
 DEVIANCE_EXPLAINED_NOTE = (
     "Deviance explained: with an offset, `bam`'s figure ignores the offset and `gam`'s "
     "includes it, as in mgcv. Do not compare the two."
 )
 """Shown under every fit summary (ADR-268): the two engines take the null deviance differently."""
 
+# Substrings identifying NumPy/SciPy numerical warnings raised during REML optimisation (R-04).
 NUMERICAL_WARNING_PATTERNS = ("slogdet", "divide by zero", "overflow", "invalid value")
 
 
