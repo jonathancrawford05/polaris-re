@@ -629,15 +629,15 @@ wheels = [
 
 [[package]]
 name = "hgam"
-version = "0.3.0"
+version = "0.4.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "numpy" },
     { name = "scipy" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/25/28/9b4baa48348978de0ec3630961a049e736e257f412b0e820a0af69938fa5/hgam-0.3.0.tar.gz", hash = "sha256:bc6b4b43c06b0c47a34f508eb3e4d03420619d99553b2d32e7de87c4b384218b", size = 275647, upload-time = "2026-12-18T12:58:12.97Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/5f/2e/70eae605a69d5cba7a1b583bbc4c1f7198341a831339f649d3ee5aa4b8f5/hgam-0.4.0.tar.gz", hash = "sha256:b55dcc171652e10aa335efdec5ec84b19615d198f07af9ee06a22a49cee6d51f", size = 279115, upload-time = "2026-12-25T05:53:32.11Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/98/60/6e6699fc0f9fac8719a021628af72d64f57b144057dd444bb89cb486419a/hgam-0.3.0-py3-none-any.whl", hash = "sha256:14df34831fc8c3bdb06b29dbc792ba6c0a8a396eeff104e404e178c863988706", size = 308308, upload-time = "2026-12-18T12:58:11.674Z" },
+    { url = "https://files.pythonhosted.org/packages/59/e6/1ec6d0267893bd7944b66e8e5ed2fe54a8b5945dae161da1b4c513119c9d/hgam-0.4.0-py3-none-any.whl", hash = "sha256:d971a7c16e905a7bdeb63c1cd03bf37d3c611f4a20d28fe6e52797aff3576a32", size = 311106, upload-time = "2026-12-25T05:53:30.627Z" },
 ]
 
 [[package]]
@@ -1643,7 +1643,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "fastapi", marker = "extra == 'api'", specifier = ">=0.111" },
-    { name = "hgam", marker = "extra == 'hgam'", specifier = ">=0.3.0,<0.4" },
+    { name = "hgam", marker = "extra == 'hgam'", specifier = ">=0.4.0,<0.5" },
     { name = "httpx", marker = "extra == 'api'", specifier = ">=0.27" },
     { name = "ipykernel", marker = "extra == 'dev'", specifier = ">=6.0" },
     { name = "joblib", marker = "extra == 'ml'", specifier = ">=1.3" },

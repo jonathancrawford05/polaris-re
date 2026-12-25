@@ -138,8 +138,9 @@ def test_a_numpy_failure_inside_the_fit_is_a_computation_error() -> None:
 
 def test_bam_with_a_constant_offset_has_the_linear_predictor_of_the_fit_without_it() -> None:
     """Closed form: under a log link the intercept absorbs a constant offset, so ``eta`` is that of
-    the fit without it. ``hgam`` 0.3 refuses the column; the adapter fits it. (The intercept
-    alone is not compared: it moves with the rows ``bam`` centres each smooth over.)"""
+    the fit without it. Equal exposure in every cell is ordinary, and ``hgam`` before 0.4 refused
+    the column. (The intercept alone is not compared: it moves with the rows ``bam`` centres each
+    smooth over.)"""
     d = _cells(constant_exposure=True)
     fit = gam(PAGE_FORMULA, d, "poisson", **BAM)
     bare = gam(PAGE_FORMULA.replace(" + offset(e)", ""), d, "poisson", **BAM)

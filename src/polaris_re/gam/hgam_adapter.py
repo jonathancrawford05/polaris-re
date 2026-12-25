@@ -13,8 +13,7 @@ What the adapter does, and nothing more:
 
 * hands ``hgam`` a Polars frame as the mapping of NumPy columns it takes (:class:`_Columns`);
 * re-raises ``HgamComputationError`` as :class:`PolarisComputationError` and every other ``hgam``
-  error, "not ported" refusals included, as :class:`PolarisValidationError`;
-* lets a ``bam`` fit have a constant offset or weights column (:func:`_two_valued`).
+  error, "not ported" refusals included, as :class:`PolarisValidationError`.
 
 ``predict_design`` / ``predict_term_design`` / ``TermSpec`` / ``parse_formula`` come from modules
 ``hgam`` does not list as public, which is why ``pyproject.toml`` caps its version.
@@ -128,10 +127,6 @@ class _Columns(Mapping[str, object]):
             self._cache[name] = _to_numpy(self._frame.get_column(name))
         return self._cache[name]
 
-    def replace(self, name: str, values: np.ndarray) -> None:
-        """Serve ``values`` for ``name``; the caller's frame is not touched."""
-        self._cache[name] = values
-
 
 def _columns(data: pl.DataFrame | Mapping[str, object]) -> Mapping[str, object]:
     return _Columns(data) if isinstance(data, pl.DataFrame) else data
@@ -153,26 +148,6 @@ def _to_numpy(col: pl.Series) -> object:
         f"gam(): column {col.name!r} has dtype {col.dtype}; the formula can use numeric, String, "
         "Categorical and Enum columns only."
     )
-
-
-def _two_valued(columns: _Columns, name: str) -> None:
-    """Let ``hgam``'s discrete fit take a constant offset or weights column.
-
-    ``hgam`` 0.3 refuses any numeric column with one distinct value in a ``discrete=True`` fit:
-    R pads short columns with ``sample(x, ...)``, which for a single number draws from ``1:x``,
-    and that is not ported. The padding of an offset or weights column is never read by the fit
-    (``hgam.frontend.discrete.discrete_index`` says so), ``mgcv`` accepts one, and a table with
-    equal exposure in every cell is ordinary. So one entry moves by one unit in the last place,
-    which makes two distinct values and changes nothing the fit can resolve. Remove this once
-    ``hgam`` accepts such a column.
-    """
-    values = columns[name]
-    if isinstance(values, np.ndarray) and values.dtype == np.float64 and values.size > 1:
-        first = float(values[0])
-        if np.isfinite(first) and bool(np.all(values == first)):
-            nudged = values.copy()
-            nudged[0] = np.nextafter(first, np.inf)
-            columns.replace(name, nudged)
 
 
 class GamFit(_api.GamFit):  # type: ignore[misc]
@@ -267,17 +242,10 @@ def gam(
     """
     if not isinstance(data, pl.DataFrame):
         raise PolarisValidationError("gam(): data must be a polars DataFrame.")
-    columns = _Columns(data)
-    if discrete:
-        parsed = _formula.parse_formula(formula)
-        in_terms = {v for term in parsed.terms for v in _variables(term)}
-        for name in (weights, offset, parsed.offset):
-            if name is not None and name in columns and name not in in_terms:
-                _two_valued(columns, name)
     try:
         fit = _api.gam(
             formula,
-            columns,
+            _Columns(data),
             family,
             weights=weights,
             offset=offset,
@@ -295,12 +263,3 @@ def gam(
             "the usual cause; check the offset and the scale of the response."
         ) from exc
     return GamFit(**{f.name: getattr(fit, f.name) for f in dataclasses.fields(fit)})
-
-
-def _variables(term: object) -> tuple[str, ...]:
-    """The columns a parsed formula term reads."""
-    if isinstance(term, SmoothCall):
-        return (term.variable,) if term.by is None else (term.variable, term.by)
-    if isinstance(term, FsCall | ParametricCall | SzCall | TensorCall):
-        return tuple(term.variables)
-    raise PolarisComputationError(f"hgam_adapter: unknown formula term {term!r}.")
