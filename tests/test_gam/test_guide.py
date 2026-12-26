@@ -9,6 +9,7 @@ import re
 from pathlib import Path
 
 import numpy as np
+import polars as pl
 import pytest
 
 from polaris_re.core.exceptions import PolarisValidationError
@@ -116,3 +117,8 @@ def test_the_guide_example_converges_in_bam_and_agrees_with_gam(example_fit) -> 
     big = gam(GUIDE_FORMULA, train, GUIDE_FAMILY, method="fREML", discrete=True)
     assert fit.converged and big.converged
     np.testing.assert_allclose(big.eta, fit.eta, atol=0.05)
+
+
+def test_the_example_data_loads_with_polars_only() -> None:
+    train, _ = load_guide_example()
+    assert isinstance(train, pl.DataFrame)
