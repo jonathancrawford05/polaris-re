@@ -1,11 +1,10 @@
-"""Preview slice P5 (ADR-254): the user guide, its notebook, its data and the report script.
+"""The guide's worked example: the guide, the notebook, the data and the refusals agree.
 
-These are executable-documentation and own-criterion tests. None of them is parity
-evidence: the comparison with ``mgcv`` is ``scripts/gam_parity_report.py`` in CI.
+Own-criterion checks (not parity): the guide's code blocks run in order as written, the notebook's
+cells run, and every construct the guide lists as refused is refused.
 """
 
 import importlib.util
-import inspect
 import re
 from pathlib import Path
 
@@ -13,23 +12,11 @@ import numpy as np
 import polars as pl
 import pytest
 
-from polaris_re.analytics.gam_predict_conformance import _SE_REL_TOLERANCE
-from polaris_re.analytics.gam_select_free_sp_conformance import (
-    _AGREEMENT_TOLERANCE_EDF,
-    _AGREEMENT_TOLERANCE_ETA,
-)
 from polaris_re.core.exceptions import PolarisValidationError
-from polaris_re.core.verification import evidence_markdown
 from polaris_re.gam import GUIDE_FAMILY, GUIDE_FORMULA, gam, load_guide_example
-from polaris_re.gam.guide_conformance import (
-    GUIDE_CLAIM,
-    compare_guide_predict,
-    predict_guide_example,
-)
 
 ROOT = Path(__file__).resolve().parents[2]
 GUIDE = (ROOT / "docs" / "GAM_USER_GUIDE.md").read_text()
-WORKFLOW = (ROOT / ".github" / "workflows" / "mgcv-conformance.yml").read_text()
 
 
 def _load_script(name: str):
@@ -59,7 +46,6 @@ def test_the_notebook_code_cells_run() -> None:
     scope: dict[str, object] = {}
     for source in builder.code_cells():
         exec(compile(source, "<notebook>", "exec"), scope)
-    assert (ROOT / "notebooks" / "gam_parity_preview.ipynb").exists()
 
 
 def test_the_example_data_are_the_documented_shape() -> None:
@@ -73,40 +59,23 @@ def test_the_example_data_are_the_documented_shape() -> None:
     assert set(new["sex"].unique()) <= set(train["sex"].unique())
 
 
-def test_the_r_probe_fits_the_same_formula_string_as_the_guide() -> None:
-    """The R probe has the formula as text; a drift between it and ``GUIDE_FORMULA`` would
-    make the report's guide row compare two different models."""
-    text = (ROOT / "scripts" / "gam_formula_probe.R").read_text()
-    block = text.split('cell("guide_example",')[1].split('"quasipoisson"')[0]
-    literals = re.findall(r'"((?:[^"\\]|\\.)*)"', block)
-    assert "".join(literals) == GUIDE_FORMULA
-
-
-def test_the_guide_states_the_tolerances_and_digest_the_report_uses() -> None:
-    assert f"`{_AGREEMENT_TOLERANCE_ETA:g}`" in GUIDE.replace("`2e-2`", "`0.02`")
-    assert _AGREEMENT_TOLERANCE_ETA == 2e-2 and _SE_REL_TOLERANCE == 2e-2
-    assert _AGREEMENT_TOLERANCE_EDF == 1.0
-    digest = re.search(r"ORACLE_IMAGE: \S+@(sha256:[0-9a-f]{64})", WORKFLOW)
-    assert digest is not None
-    assert digest.group(1) in GUIDE, "the guide must name the digest the workflow pins"
-    assert "R 4.6.1 / `mgcv` 1.9.4" in GUIDE
-
-
-def test_the_guide_says_preview_and_never_claims_general_compatibility() -> None:
-    assert "**Preview.**" in GUIDE
+def test_the_guide_never_claims_general_compatibility() -> None:
+    assert "**not** a complete `mgcv`" in GUIDE
     for line in GUIDE.splitlines():
         if "mgcv-compatible" in line.lower() or "mgcv compatible" in line.lower():
             assert "not" in line.lower(), f"unqualified compatibility claim: {line!r}"
 
 
-# Every construct the guide's §6 lists as refused, with a call that must refuse it.
+# Every construct the guide's §5 lists as refused, with a call that must refuse it.
 _REFUSALS: dict[str, tuple[str, dict[str, object]]] = {
-    "a thin-plate smooth with `by=`": ("deaths ~ s(age, by=sex)", {}),
-    '`bs="ts"`': ('deaths ~ s(age, bs="ts")', {}),
-    "`te()`": ("deaths ~ te(age, duration)", {}),
-    "`scale=`": ('deaths ~ s(age, bs="cr")', {"scale": 1.0}),
     "`log(x)`": ("deaths ~ log(age)", {}),
-    "`select=TRUE` with a factor-`by` smooth AND any other smooth": (
+    "`poly(x, 2)`": ("deaths ~ poly(age, 2)", {}),
+    "`a*b`": ("deaths ~ sex*age", {}),
+    "`s(x, z)`": ("deaths ~ s(age, duration)", {}),
+    '`bs="gp"`': ('deaths ~ s(age, bs="gp")', {}),
+    "`sp=`": ('deaths ~ s(age, bs="cr", sp=1)', {}),
+    "`fx=`": ('deaths ~ s(age, bs="cr", fx=TRUE)', {}),
+    "`select=True` with a factor-`by` smooth AND another smooth": (
         'deaths ~ sex + s(age, bs="cr") + s(age, by=sex, bs="cr")',
         {"select": True},
     ),
@@ -123,24 +92,23 @@ def test_every_refusal_in_the_guide_table_is_listed_and_refused(construct: str) 
 
 
 def test_the_supported_equivalent_of_a_refused_form_is_accepted() -> None:
-    """Maintainer 2026-10-07: a bare s(x) stays refused only while the same model can be fitted
-    with an explicit basis. The guide's advice for the rank-deficient form is checked too."""
+    """The guide's advice for the rank-deficient form is checked too."""
     train, _ = load_guide_example()
     fit = gam(
         'deaths ~ offset(log_exposure) + sex + s(age, by=sex, bs="cr", k=6)', train, "poisson"
     )
-    assert fit.converged
+    assert fit.converged and not fit.pivoted_columns
 
 
-def test_the_rank_deficient_form_is_in_the_supported_table_and_fitted_with_a_pivot() -> None:
-    """Slice 9 moved ``s(x) + s(x, by=f)`` from the refusal table to the supported one."""
+def test_the_rank_deficient_form_is_in_the_guide_and_fitted_with_a_pivot() -> None:
     assert "`s(x) + s(x, by=f)` (with or without `f`)" in GUIDE.split("## 6.")[0]
     train, _ = load_guide_example()
-    fit = gam(
-        'deaths ~ offset(log_exposure) + s(age, bs="cr", k=6) + s(age, by=sex, bs="cr", k=6)',
-        train,
-        "poisson",
-    )
+    with pytest.warns(UserWarning, match="redundant direction"):
+        fit = gam(
+            'deaths ~ offset(log_exposure) + s(age, bs="cr", k=6) + s(age, by=sex, bs="cr", k=6)',
+            train,
+            "poisson",
+        )
     assert fit.converged and len(fit.pivoted_columns) == 1
 
 
@@ -162,88 +130,14 @@ def test_the_summary_carries_what_the_guide_says_it_does(example_fit) -> None:
     for needle in ("edf", "log10(sp)", "scale est.", "REML score", "Deviance explained"):
         assert needle in text
     assert f"n = {len(train)}" in text
-    assert "No p-values" in text
 
 
-def test_the_guide_producer_takes_no_mgcv_output() -> None:
-    """The ADR-193 mechanical test, on the signature."""
-    assert list(inspect.signature(predict_guide_example).parameters) == ["fit", "newdata"]
-    keys = set(
-        inspect.get_annotations(
-            inspect.signature(predict_guide_example).parameters["newdata"].annotation
-        )
-    )
-    assert keys == {"age", "duration", "sex", "log_exposure"}
-
-
-def test_the_projection_inside_the_producer_drops_extra_keys(example_fit) -> None:
-    """A caller may hand over the whole probe block; the mgcv keys must not be read."""
-    fit, _, new = example_fit
-    cols = {c: new[c].to_list() for c in new.columns}
-    clean = predict_guide_example(fit, cols)  # type: ignore[arg-type]
-    polluted = predict_guide_example(fit, {**cols, "link": [0.0] * 60})  # type: ignore[arg-type]
-    np.testing.assert_array_equal(clean.link, polluted.link)
-
-
-def test_compare_guide_predict_arithmetic_on_a_perturbed_reference(example_fit) -> None:
-    """HARNESS test, not parity: the reference here is Polaris's own output, perturbed by a
-    known amount, so the comparison's arithmetic and its gates are exercised."""
-    fit, _, new = example_fit
-    cols = {c: new[c].to_list() for c in new.columns}
-    mine = predict_guide_example(fit, cols)  # type: ignore[arg-type]
-    exact = {
-        "link": mine.link.tolist(),
-        "link_se": mine.link_se.tolist(),
-        "link_se_unconditional": mine.link_se_unconditional.tolist(),
-        "response": mine.response.tolist(),
-        "response_se": mine.response_se.tolist(),
-    }
-    same = compare_guide_predict(mine, exact)
-    assert same.agrees and same.max_abs_link_diff == 0.0
-    off = dict(exact, link_se=(mine.link_se * 1.05).tolist())
-    result = compare_guide_predict(mine, off)
-    assert not result.agrees
-    assert result.max_rel_link_se == pytest.approx(0.05 / 1.05, rel=1e-9)
-    shifted = dict(exact, link=(mine.link + 0.05).tolist())
-    assert not compare_guide_predict(mine, shifted).agrees
-
-
-def test_the_guide_claim_is_all_independent_and_its_headline_is_derived() -> None:
-    assert GUIDE_CLAIM.is_parity_claim
-    assert evidence_markdown(GUIDE_CLAIM).startswith("**Parity comparison**")
-
-
-def test_the_report_refuses_to_run_without_a_digest(tmp_path: Path) -> None:
-    script = ROOT / "scripts" / "gam_parity_report.py"
-    import subprocess
-    import sys
-
-    done = subprocess.run(
-        [sys.executable, str(script), str(tmp_path), str(tmp_path / "r.md")],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert done.returncode == 2
-    assert "--digest" in done.stderr
-
-
-def test_a_report_with_no_probes_says_not_measured_and_incomplete(tmp_path: Path) -> None:
-    report = _load_script("gam_parity_report")
-    header = ["# GAM parity report — PREVIEW", "", "> **TIER 1 — LOCAL**"]
-    text, complete = report.build(tmp_path, header)
-    assert not complete
-    assert text.count("NOT MEASURED") >= 5
-    assert "NOT ALL SECTIONS AGREE OR WERE MEASURED" in text
-    assert "ALL MEASURED SECTIONS AGREE" not in text.replace("NOT ALL", "")
-
-
-def test_the_report_step_is_in_the_workflow_and_stamps_run_and_digest() -> None:
-    marker = "uv run python scripts/gam_parity_report.py"
-    assert marker in WORKFLOW, "the workflow must run scripts/gam_parity_report.py"
-    block = WORKFLOW[WORKFLOW.index(marker) :][:400]
-    for flag in ("--run-id", "--commit", "--digest"):
-        assert flag in block
+def test_the_guide_example_converges_in_bam_and_agrees_with_gam(example_fit) -> None:
+    """MEASUREMENT, one package against itself: ``bam`` bins covariates, so it is only near."""
+    fit, train, _ = example_fit
+    big = gam(GUIDE_FORMULA, train, GUIDE_FAMILY, method="fREML", discrete=True)
+    assert fit.converged and big.converged
+    np.testing.assert_allclose(big.eta, fit.eta, atol=0.05)
 
 
 def test_the_example_data_loads_with_polars_only() -> None:

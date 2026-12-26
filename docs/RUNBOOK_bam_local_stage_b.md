@@ -1,5 +1,9 @@
 # Runbook — Stage B local runs: Polaris `bam` vs `bam(discrete=TRUE)` on the real cells (tier L)
 
+> **2026-12-26 (ADR-269): the engine this file is about is no longer in this repository.** It moved to
+> [`hgam`](https://github.com/jonathancrawford05/hgam), and its modules, scripts and `mgcv` comparisons
+> here were deleted (last on main at `e0167e5`). The commands below no longer run here; kept as a record.
+
 **For:** the maintainer / Claude Cowork on the reference MacBook. **Purpose** (ADR-260 amendments 4-5):
 (1) the **gate check** — do the unchanged R2 gates hold on `T1_mid` / `S2_mid`-class cells where exact-REML
 `gam` sits 1.9e-2..2.1e-2 from `bam` (gate 2e-2)? (2) `bam`'s **own seed noise floor** on real cells

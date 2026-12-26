@@ -143,15 +143,19 @@ class MeasurementSource(PolarisBaseModel):
 MANIFEST: tuple[MeasurementSource, ...] = (
     MeasurementSource(
         document="docs/MEASUREMENT_unconditional_coverage.md",
-        producer="scripts/unconditional_coverage_study.py",
+        producer="src/polaris_re/analytics/experience_gam_penalized.py",
         regeneration=(
-            "uv run python scripts/unconditional_coverage_study.py "
-            "-o /tmp/unconditional.json "
-            "--markdown docs/MEASUREMENT_unconditional_coverage.md"
+            "NOT REGENERABLE HERE since ADR-269 removed the study script: two of its four "
+            "bands came from the GAM engine that moved to `hgam`. Check out e0167e5 and run "
+            "`uv run python scripts/unconditional_coverage_study.py -o /tmp/unconditional.json "
+            "--markdown /tmp/unconditional.md` (~20 minutes) to reproduce the document as it "
+            "stands. If this gate fires, `experience_gam_penalized.py` has changed since, and "
+            "the document describes a fitter that is no longer here."
         ),
         note=(
-            "The document ADR-203 found stale. ~20 minutes at the default 200 "
-            "replicates, which is why it is stamped rather than re-run per commit."
+            "The document ADR-203 found stale. The producer named here is the fitter the "
+            "document measures, so a change to it is still caught although the study cannot "
+            "be re-run on this branch."
         ),
     ),
     MeasurementSource(
@@ -194,18 +198,18 @@ MANIFEST: tuple[MeasurementSource, ...] = (
     ),
     MeasurementSource(
         document="docs/MEASUREMENT_gam_real_data_trial_ilec.md",
-        producer="scripts/gam_real_data_trial.py",
+        producer="docs/measurements/gam_real_data_trial_2026-10-15.json",
         regeneration=(
-            "MAINTAINER-RUN, tier L: follow docs/RUNBOOK_gam_real_data_trial.md (the `all` "
-            "subcommand writes the collected JSON to `--out`; commit it as "
-            "docs/measurements/gam_real_data_trial_<date>.json), THEN update "
-            "this written reading from that file. The document is a reading of the raw JSON, "
-            "not harness output; do not point the command at this path."
+            "NOT REGENERABLE HERE since ADR-269: the trial ran the GAM engine that moved to "
+            "`hgam`, on the maintainer's machine (tier L), and `scripts/gam_real_data_trial.py` "
+            "went with it (last on main at e0167e5). The document is a written reading of the "
+            "committed raw JSON named as its producer; check the one against the other."
         ),
         requires_experience_cache=True,
         note=(
-            "SOA-ILEC extract on the maintainer's machine; not in the repository. Expect an "
-            "`asserted` stamp. Derived scalars only (PLAN_gam_real_data_readiness.md section 3)."
+            "SOA-ILEC extract on the maintainer's machine; not in the repository. The producer "
+            "is the raw result file, so a stamp here says only that the reading was checked "
+            "against that file. Derived scalars only (PLAN_gam_real_data_readiness.md section 3)."
         ),
     ),
     MeasurementSource(

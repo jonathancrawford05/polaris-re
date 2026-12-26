@@ -1,5 +1,9 @@
 # Plan: make the GAM fitter ready for real data — factor-by with `select=TRUE`, the ILEC trial, scale, and `tp`
 
+> **2026-12-26 (ADR-269): the engine this file is about is no longer in this repository.** It moved to
+> [`hgam`](https://github.com/jonathancrawford05/hgam), and its modules, scripts and `mgcv` comparisons
+> here were deleted (last on main at `e0167e5`). Work on it continues there, not from this plan.
+
 > **STATUS: PROPOSED 2026-10-10, revised after the maintainer's PR review the same day (ADR-257) — becomes the ACTIVE EPIC when the PR that adds it merges.** Execution order (maintainer): **R1, then R2, then R4; R3 only if the time ceiling is unmet** (slice labels are not renumbered). **Revised 2026-10-15 (maintainer):** R2 is recorded and the ceiling was exceeded, so R3 is needed. R3-bam runs next, before R4. **R3 DONE 2026-10-20** (maintainer, ADR-260 amendment 23; the `S1_mid` (B) miss is a recorded limitation); **R4 IMPLEMENTED 2026-10-21 (ADR-261); recording it DONE is the maintainer's.** See `CONTINUATION_gam_real_data_readiness.md`. The preview epic (`PLAN_gam_parity_preview.md`) is DONE and parity-engine Slice 10 is DONE as a finding (ADR-256). Nothing in those files changes.
 
 **Source:** maintainer direction, 2026-10-10: *"we now have a working HGAM fitter … fitting against [real ILEC data] … perf will likely need our attention … `bam` and `discrete=TRUE` will be obvious features to develop … the fitter [must be] performant on real data before we expose and wire this into pricing"*; factor-by with `select=TRUE` is required **before** moving to real data; `tp` (for bare `s(x)`) outranks `sz`; the maintainer has local Docker, the ILEC data and Claude Cowork on one machine.

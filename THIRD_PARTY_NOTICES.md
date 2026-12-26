@@ -11,6 +11,10 @@ Polaris RE is MIT. This file covers the one dependency under the GPL.
 - **How Polaris RE uses it:** it is the optional extra `hgam`, and `polaris_re/gam/hgam_adapter.py` is
   the only module of the package that imports it. Polaris RE itself stays MIT. A default install
   (`uv sync`, or `uv sync --extra dashboard`) does not include `hgam`.
+- **Code that was here before:** until ADR-269 this repository also held the GAM engine that `hgam` grew
+  from. Two of its modules, `gam/bam_fitd.py` and `gam/bam_binning_conformance.py`, described themselves
+  as ports of `mgcv`'s source, which is GPL (>= 2). They are no longer in the source tree, or in a wheel
+  or image built from it, but they remain in the git history up to commit `e0167e5`.
 - **Where it is installed:** by `uv sync --all-extras` or `--extra hgam`, in CI, and in the Docker images
   (the `runtime` and `dev` stages).
 

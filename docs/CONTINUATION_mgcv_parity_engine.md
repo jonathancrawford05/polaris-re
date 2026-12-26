@@ -1,5 +1,9 @@
 # Continuation: a Python GAM engine at parity with `mgcv`
 
+> **2026-12-26 (ADR-269): the engine this file is about is no longer in this repository.** It moved to
+> [`hgam`](https://github.com/jonathancrawford05/hgam), and its modules, scripts and `mgcv` comparisons
+> here were deleted (last on main at `e0167e5`). Work on it continues there, not from this file.
+
 **Source:** maintainer direction 2026-08-10 (the target model form, supplied as R).
 **Plan:** `docs/PLAN_mgcv_parity_engine.md`
 **Routine:** `docs/ROUTINE_MGCV_PARITY.md` — a convergence loop, not a backlog walk.

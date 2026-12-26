@@ -1,5 +1,13 @@
 # Routine: mgcv Parity (convergence loop against a live oracle)
 
+> **2026-12-26 (ADR-269): the engine this routine was written for is no longer in this repository.** It is
+> the [`hgam`](https://github.com/jonathancrawford05/hgam) package, and work on it or on its comparison
+> with `mgcv` belongs there, under that repository's own routines. **A run that arrives here with parity
+> work as its task has none to do in this repository: say so and stop.** What still applies here: the
+> delivery and provenance rules, for slices of `PLAN_gam_dashboard_stabilise_retire.md`, and the
+> `mgcv-conformance` workflow, which now covers the penalized MI surface only
+> (`experience_gam_penalized.py`, `RUNBOOK_mgcv_conformance.md`).
+
 **Trigger:** scheduled, daily — or on demand.
 
 > **THIS FILE IS THE INSTRUCTION SET; THE REGISTERED PROMPT POINTS AT IT.** The

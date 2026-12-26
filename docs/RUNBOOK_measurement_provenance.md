@@ -44,7 +44,7 @@ order of preference:
 **(a) Re-run and re-stamp.** The document is regenerable here:
 
 ```bash
-uv run python scripts/measurement_stamp.py stamp docs/MEASUREMENT_unconditional_coverage.md --run
+uv run python scripts/measurement_stamp.py stamp docs/MEASUREMENT_gam_ramp_mechanism.md --run
 ```
 
 `--run` executes the manifest's regeneration command, and **refuses to stamp if it

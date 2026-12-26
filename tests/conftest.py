@@ -25,6 +25,7 @@ collect_ignore = (
         "test_gam/test_cost_model.py",
         "test_gam/test_effects.py",
         "test_gam/test_fit_report.py",
+        "test_gam/test_guide.py",
         "test_gam/test_hgam_adapter.py",
         "test_gam/test_improvement_truth.py",
         "test_gam/test_improvement_truth_sharp.py",
