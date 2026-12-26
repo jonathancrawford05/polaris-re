@@ -106,6 +106,10 @@ supports. In a formula that includes `s()` with `cr`, `cs`, `tp`, `ts`, `ps` and
 numeric or factor `by=`, `s(f, bs="re")`, `sz` and `fs` factor smooths, `ti()`, `te()`, `t2()`,
 factors and `a:b`, numeric columns and `offset(col)`.
 
+`s(x) + s(x, by=f)` (with or without `f`) has one direction the data cannot identify. It is fitted by
+dropping one coefficient, with a warning. The fitted curves are valid, but the edf of the separate terms
+should not be read. To avoid it, write `f + s(x, by=f)`.
+
 These raise `PolarisValidationError` with the construct named:
 
 | refused | what to do |

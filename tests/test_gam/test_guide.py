@@ -91,6 +91,27 @@ def test_every_refusal_in_the_guide_table_is_listed_and_refused(construct: str) 
         gam(formula, train, "quasipoisson", **kwargs)  # type: ignore[arg-type]
 
 
+def test_the_supported_equivalent_of_a_refused_form_is_accepted() -> None:
+    """The guide's advice for the rank-deficient form is checked too."""
+    train, _ = load_guide_example()
+    fit = gam(
+        'deaths ~ offset(log_exposure) + sex + s(age, by=sex, bs="cr", k=6)', train, "poisson"
+    )
+    assert fit.converged and not fit.pivoted_columns
+
+
+def test_the_rank_deficient_form_is_in_the_guide_and_fitted_with_a_pivot() -> None:
+    assert "`s(x) + s(x, by=f)` (with or without `f`)" in GUIDE.split("## 6.")[0]
+    train, _ = load_guide_example()
+    with pytest.warns(UserWarning, match="redundant direction"):
+        fit = gam(
+            'deaths ~ offset(log_exposure) + s(age, bs="cr", k=6) + s(age, by=sex, bs="cr", k=6)',
+            train,
+            "poisson",
+        )
+    assert fit.converged and len(fit.pivoted_columns) == 1
+
+
 def test_predict_with_se_is_internally_consistent(example_fit) -> None:
     """Own-criterion (not parity): se.fit on the response scale is the delta method
     ``mu * se_link`` for a log link, and Vc >= Vp row-wise."""
