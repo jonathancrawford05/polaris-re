@@ -88,8 +88,6 @@ def parent(cell_dir: Path, engines: list[str]) -> None:
             engine,
             n_rows,
             n_coef,  # type: ignore[arg-type]
-            formula=formula,
-            family=family,
             available_gb=physical_memory_gb(),
         )
         print(f"\n=== {engine} ===")

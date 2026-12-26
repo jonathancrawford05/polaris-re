@@ -12,16 +12,15 @@ import polars as pl
 import pytest
 
 from polaris_re.core.exceptions import PolarisValidationError
-from polaris_re.gam import gam
 from polaris_re.gam.cost_model import (
     BAM_DEFAULT_THRESHOLD_ROWS,
     GAM_MEASURED,
-    bam_refusal,
     default_engine,
     estimate_n_coef,
     fit_cost_model,
     pre_run_warning,
 )
+from polaris_re.gam.hgam_adapter import gam
 
 TRIAL = Path(__file__).parents[2] / "docs" / "measurements" / "gam_real_data_trial_2026-10-15.json"
 
@@ -60,12 +59,6 @@ def test_extrapolation_is_flagged() -> None:
     assert m.estimate("bam", 20_000_000, 100).extrapolated is True
 
 
-def test_bam_refusals_are_stated_not_substituted() -> None:
-    assert bam_refusal('y ~ s(x, bs="cr")', "poisson") is None
-    assert "poisson and binomial" in (bam_refusal('y ~ s(x, bs="cr")', "gaussian") or "")
-    assert "thin-plate" in (bam_refusal("y ~ s(x)", "poisson") or "")
-
-
 @pytest.mark.parametrize("engine", ["gam", "bam"])
 @pytest.mark.parametrize("n", [10_000, 300_000, 3_000_000])
 def test_warning_text_for_each_engine_by_size(engine: str, n: int) -> None:
@@ -75,8 +68,6 @@ def test_warning_text_for_each_engine_by_size(engine: str, n: int) -> None:
         engine,
         n,
         20,
-        formula='y ~ s(x, bs="cr")',
-        family="poisson",
         available_gb=64.0,  # type: ignore[arg-type]
     )
     text = " ".join(w.lines)
@@ -95,8 +86,6 @@ def test_machine_that_cannot_hold_request_is_blocked_loudly() -> None:
         "bam",
         3_000_000,
         20,
-        formula='y ~ s(x, bs="cr")',
-        family="poisson",
         available_gb=4.0,
     )
     assert w.level == "error"
@@ -141,8 +130,6 @@ def test_gam_block_uses_stated_multiplier_and_bam_band() -> None:
 
     m = fit_cost_model()
     # floor 0.8 GB x 12 = 9.6 GB > 0.8 x 8 GB: blocked, and the assumption is printed.
-    w = pre_run_warning(
-        m, "gam", 500_000, 200, formula='y ~ s(x, bs="cr")', family="poisson", available_gb=8.0
-    )
+    w = pre_run_warning(m, "gam", 500_000, 200, available_gb=8.0)
     assert w.blocked
     assert f"ASSUMES {GAM_MEMORY_FLOOR_MULTIPLIER:.0f}x" in " ".join(w.lines)

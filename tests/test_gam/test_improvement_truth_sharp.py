@@ -29,9 +29,9 @@ from polaris_re.core.verification import (
     ComparisonProvenance,
     VerificationClaim,
 )
-from polaris_re.gam import GamFit, gam
 from polaris_re.gam.effects import improvement_surface
 from polaris_re.gam.fit_report import saturated_terms
+from polaris_re.gam.hgam_adapter import GamFit, gam
 
 B_LO, B_HI, X0, W = 0.01, 0.05, 55.0, 2.0
 AGES = np.arange(40, 71)

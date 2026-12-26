@@ -11,6 +11,10 @@
 > silently approximated. The word to take from this paragraph is *evidence about these
 > cells*, not *a guarantee about your model*.
 
+> **The dashboard does not use this engine any more.** Its HGAM section fits with the published
+> `hgam` package through `polaris_re.gam.hgam_adapter` (ADR-268), which supports more than §5 and
+> refuses less than §6. This guide describes `polaris_re.gam.gam` only.
+
 ## 1. Install
 
 ```bash

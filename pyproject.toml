@@ -73,6 +73,12 @@ viz = [
 mcp = [
     "mcp>=1.2",
 ]
+# The dashboard's HGAM section (polaris_re.gam.hgam_adapter). Kept out of every other extra on
+# purpose: hgam is GPL-2.0-or-later and polaris-re is MIT, so it is installed only when asked for.
+# Upper bound: the adapter reads hgam.engine / hgam.frontend, which hgam does not promise to keep.
+hgam = [
+    "hgam>=0.4.0,<0.5",
+]
 
 [project.scripts]
 polaris = "polaris_re.cli:app"

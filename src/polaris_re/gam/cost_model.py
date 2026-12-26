@@ -21,6 +21,10 @@ long-lived process (it never decreases across the cells that process fitted), so
 only an upper bound. The model reports that bound; the memory the page can state is the
 ``bam`` model and the synthetic ``gam`` measurement in
 ``docs/measurements/gam_dashboard_memory_*.json``.
+
+**The tables were measured on the engine in this repository, before the page moved to the
+published ``hgam`` package**, and have not been re-measured there. The page says so with every
+estimate (:attr:`CostEstimate.notes`).
 """
 
 import math
@@ -31,7 +35,13 @@ import numpy as np
 import polars as pl
 
 from polaris_re.core.exceptions import PolarisValidationError
-from polaris_re.gam.formula import SmoothCall, TensorCall, parse_formula
+from polaris_re.gam.hgam_adapter import (
+    FsCall,
+    SmoothCall,
+    SzCall,
+    TensorCall,
+    parse_formula,
+)
 
 __all__ = [
     "BAM_DEFAULT_THRESHOLD_ROWS",
@@ -40,7 +50,6 @@ __all__ = [
     "CostEstimate",
     "CostModel",
     "PreRunWarning",
-    "bam_refusal",
     "default_engine",
     "dense_design_floor_gb",
     "estimate_n_coef",
@@ -153,7 +162,10 @@ class CostModel:
         """The estimate with its band; flags extrapolation beyond the measured range."""
         if n_rows < 1 or n_coef < 1:
             raise PolarisValidationError("CostModel.estimate(): n_rows and n_coef must be >= 1.")
-        notes = [f"Measured on {MACHINE}; a different machine moves every figure."]
+        notes = [
+            f"Measured on {MACHINE}; a different machine moves every figure. The timings are of "
+            "the engine this page used before hgam and have not been repeated on hgam."
+        ]
         if engine == "gam":
             a, b, c = self.gam_coef
             sec = math.exp(a + b * math.log(n_rows) + c * math.log(n_coef))
@@ -262,51 +274,40 @@ def default_engine(n_rows: int) -> Engine:
     return "gam" if n_rows <= BAM_DEFAULT_THRESHOLD_ROWS else "bam"
 
 
-def bam_refusal(formula: str, family: str) -> str | None:
-    """Why ``bam`` cannot fit this request, else ``None``; the page states it, never falls back.
-
-    Mirrors the refusals of ``fit_polaris_bam`` (ADR-260 amendment 2, ADR-261) so the warning
-    precedes the click rather than following it.
-    """
-    base = family.split("(")[0].strip()
-    if base not in ("poisson", "binomial"):
-        return (
-            f"bam supports poisson and binomial only; family {family!r} needs the gam engine "
-            "(ADR-260 amendment 2). Nothing is substituted."
-        )
-    parsed = parse_formula(formula)
-    for term in parsed.terms:
-        if isinstance(term, SmoothCall) and term.basis == "tp":
-            return (
-                'bam refuses thin-plate (tp) terms, including a bare s(x): write bs="cr" '
-                "(ADR-261). Nothing is substituted."
-            )
-    return None
-
-
 def estimate_n_coef(formula: str, data: pl.DataFrame) -> int:
     """The coefficient count the formula implies on ``data`` (intercept included).
 
-    Only as exact as a cost model needs: ``s(x, k)`` is ``k - 1``; a factor-``by`` smooth is
-    ``levels * (k - 1)``; a numeric ``by`` is ``k``; ``ti`` is ``prod(k_i - 1)``;
-    ``s(f, bs="re")`` is the number of levels; a factor adds ``levels - 1`` and an interaction
-    the product. The test compares it with ``len(fit.coef)`` on synthetic fits.
+    Only as exact as a cost model needs: ``s(x, k)`` is ``k - 1`` (``k - 2`` for ``bs="cc"``); a
+    factor-``by`` smooth is that times the levels; a numeric ``by`` adds one; ``sz`` is
+    ``(levels - 1) * k`` and ``fs`` ``levels * k``; ``ti`` is ``prod(k_i - 1)``, ``te`` and ``t2``
+    ``prod(k_i) - 1``; ``s(f, bs="re")`` is the number of levels; a factor adds ``levels - 1``, an
+    interaction the product and a numeric column 1. The test compares it with
+    ``len(fit.coef_full)`` on synthetic fits.
     """
     parsed = parse_formula(formula)
     total = 1
     for term in parsed.terms:
         if isinstance(term, SmoothCall):
             k = term.k if term.k is not None else 10
+            width = k - 2 if term.basis == "cc" else k - 1
             if term.basis == "re":
                 total += _levels(data, term.variable)
             elif term.by is not None and _is_factor(data, term.by):
-                total += _levels(data, term.by) * (k - 1)
+                total += _levels(data, term.by) * width
             elif term.by is not None:
-                total += k
+                total += width + 1
             else:
-                total += k - 1
+                total += width
+        elif isinstance(term, SzCall | FsCall):
+            levels = _levels(
+                data, next((v for v in term.variables if _is_factor(data, v)), term.variables[0])
+            )
+            total += (levels - 1 if isinstance(term, SzCall) else levels) * term.k
         elif isinstance(term, TensorCall):
-            total += int(np.prod([kk - 1 for kk in term.k]))
+            if term.kind == "ti":
+                total += int(np.prod([kk - 1 for kk in term.k]))
+            else:
+                total += int(np.prod(term.k)) - 1
         else:
             cols = 1
             for name in term.variables:
@@ -345,8 +346,8 @@ class PreRunWarning:
     level: Literal["info", "warning", "error"]
     lines: tuple[str, ...]
     blocked: bool
-    """True when the request cannot run as selected (``bam`` refusal) or does not fit in
-    memory; the page then asks for an explicit override rather than attempting it."""
+    """True when the request does not fit in memory; the page then asks for an explicit
+    override rather than attempting it."""
 
 
 def pre_run_warning(
@@ -355,8 +356,6 @@ def pre_run_warning(
     n_rows: int,
     n_coef: int,
     *,
-    formula: str,
-    family: str,
     available_gb: float | None,
 ) -> PreRunWarning:
     """The mandatory pre-run warning (PLAN §3 decisions 4-6) for an engine and input size."""
@@ -364,13 +363,10 @@ def pre_run_warning(
     level: Literal["info", "warning", "error"] = "info"
     blocked = False
     if engine == "bam":
-        reason = bam_refusal(formula, family)
-        if reason is not None:
-            return PreRunWarning("error", (reason,), True)
         lines.append(
             "bam (fREML, discrete=TRUE): its smoothing parameters come from a different "
             "algorithm than gam's (a performance iteration), so edf and log10(sp) differ from "
-            "gam's by design. summary() and the REML score are not available on this path."
+            "gam's by design. The REML score is not available on this path."
         )
     else:
         lines.append("gam: exact Laplace REML (the verified default).")

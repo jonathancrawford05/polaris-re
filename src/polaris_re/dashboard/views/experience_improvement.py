@@ -40,6 +40,7 @@ ADR-148, the #12 dashboard half) is Slice 2 of this feature and is intentionally
 not shipped here — see the CONTINUATION.
 """
 
+import importlib.util
 import io
 from collections.abc import MutableMapping
 from typing import Protocol, cast
@@ -213,6 +214,22 @@ def _cached_fit_models(
     return models
 
 
+def _render_hgam_section(cells: pl.DataFrame, basis: str) -> None:
+    """The HGAM section, or how to install it: ``hgam`` is an optional extra (it is GPL)."""
+    if importlib.util.find_spec("hgam") is None:
+        st.divider()
+        st.header("GAM (HGAM fitter) — read-only")
+        st.info(
+            "This section needs the optional `hgam` package, which is not installed. Install it "
+            "with `uv sync --all-extras` (or add `--extra hgam` to yours) and restart the "
+            "dashboard. The rest of the page works without it."
+        )
+        return
+    from polaris_re.dashboard.views.gam_fit_section import render_gam_section
+
+    render_gam_section(cells, basis)
+
+
 def _missing_columns_fallback(cells: pl.DataFrame, basis: str, missing: set[str]) -> None:
     """The A/E diagnostics need the canonical columns; the GAM section below does not.
 
@@ -220,8 +237,6 @@ def _missing_columns_fallback(cells: pl.DataFrame, basis: str, missing: set[str]
     diagnostics with a warning and still offers the HGAM fitter, which reads only the columns
     its own formula names.
     """
-    from polaris_re.dashboard.views.gam_fit_section import render_gam_section
-
     st.warning(
         f"The experience-GAM diagnostics are skipped: the CSV is missing required columns "
         f"for the '{basis}' basis: {sorted(missing)} (they need a pre-built `q_base` offset; the "
@@ -230,7 +245,7 @@ def _missing_columns_fallback(cells: pl.DataFrame, basis: str, missing: set[str]
     )
     with st.expander("Preview data", expanded=False):
         st.dataframe(cells.head(20).to_pandas(), use_container_width=True)
-    render_gam_section(cells, basis)
+    _render_hgam_section(cells, basis)
 
 
 def _render_legacy_model(cells: pl.DataFrame, basis: str) -> None:
@@ -478,9 +493,7 @@ def page_experience_improvement() -> None:
     with st.expander("Preview data", expanded=False):
         st.dataframe(cells.head(20).to_pandas(), use_container_width=True)
 
-    from polaris_re.dashboard.views.gam_fit_section import render_gam_section
-
-    render_gam_section(cells, basis)
+    _render_hgam_section(cells, basis)
 
     with st.expander(
         "Legacy model: older tensor P-spline experience GAM (not the HGAM above)", expanded=False

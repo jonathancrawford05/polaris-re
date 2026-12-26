@@ -14,8 +14,8 @@ sys.path.insert(0, str(Path(__file__).parents[1] / "tests" / "test_gam"))
 import test_improvement_truth as t  # noqa: E402
 
 from polaris_re.core.verification import evidence_markdown  # noqa: E402
-from polaris_re.gam import gam  # noqa: E402
 from polaris_re.gam.effects import improvement_surface, truth_recovery_claim  # noqa: E402
+from polaris_re.gam.hgam_adapter import gam  # noqa: E402
 
 
 def main() -> None:

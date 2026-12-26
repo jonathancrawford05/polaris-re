@@ -31,17 +31,22 @@ COPY uv.lock* ./
 ENV UV_PROJECT_ENVIRONMENT=/app/.venv \
     UV_COMPILE_BYTECODE=1 \
     UV_LINK_MODE=copy
+# --all-extras includes hgam (GPL-2.0-or-later). This image is not for distribution — see THIRD_PARTY_NOTICES.md / ADR-268.
 RUN uv sync --frozen --no-install-project --all-extras
 
 # Install the project itself (hatchling needs README.md to build)
 COPY src/ ./src/
 COPY README.md ./
+# --all-extras includes hgam (GPL-2.0-or-later). This image is not for distribution — see THIRD_PARTY_NOTICES.md / ADR-268.
 RUN uv sync --frozen --all-extras
 
 # ---------------------------------------------------------------------------
 # Stage 2 — Runtime: minimal production / CI image
 # ---------------------------------------------------------------------------
 FROM python:3.12-slim AS runtime
+
+# The dev stage inherits this.
+LABEL org.opencontainers.image.licenses="MIT AND GPL-2.0-or-later"
 
 WORKDIR /app
 

@@ -6,6 +6,7 @@ Fixtures defined here are available to all test modules without explicit imports
 
 from __future__ import annotations
 
+import importlib.util
 from datetime import date
 
 import pytest
@@ -13,6 +14,22 @@ import pytest
 from polaris_re.core.inforce import InforceBlock
 from polaris_re.core.policy import Policy, ProductType, Sex, SmokerStatus
 from polaris_re.core.projection import ProjectionConfig
+
+# These modules fit through the optional extra ``hgam`` and import it at the top. CI installs every
+# extra, so nothing is skipped there; without the extra the rest of the suite still runs.
+collect_ignore = (
+    []
+    if importlib.util.find_spec("hgam") is not None
+    else [
+        "test_dashboard/test_gam_fit_section.py",
+        "test_gam/test_cost_model.py",
+        "test_gam/test_effects.py",
+        "test_gam/test_fit_report.py",
+        "test_gam/test_hgam_adapter.py",
+        "test_gam/test_improvement_truth.py",
+        "test_gam/test_improvement_truth_sharp.py",
+    ]
+)
 
 # ---------------------------------------------------------------------------
 # Canonical single-policy fixture — used in closed-form verification tests

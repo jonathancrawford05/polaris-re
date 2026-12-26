@@ -1,9 +1,11 @@
 """GAM (HGAM fitter) section of the experience-improvement page — dashboard slice D1.
 
-Read-only (``docs/PLAN_gam_dashboard.md`` §3): fits ``polaris_re.gam.gam`` on the data the
-user loaded and shows the fit. Nothing here feeds pricing. Every number shown is
-``polaris_re.gam``'s (verified against ``mgcv`` elsewhere); what this section adds, the
-pre-run cost estimate and the effect profiles, is MEASUREMENT (own criterion), not parity.
+Read-only (``docs/PLAN_gam_dashboard.md`` §3): fits the published ``hgam`` package (through
+``polaris_re.gam.hgam_adapter``) on the data the user loaded and shows the fit. Nothing here
+feeds pricing. Every number shown is ``hgam``'s (verified against ``mgcv`` in its own
+repository); what this section adds, the pre-run cost estimate and the effect profiles, is
+MEASUREMENT (own criterion), not parity. ``hgam`` is an optional extra: the page checks for it
+before importing this module.
 The older ``ExperienceGAM`` fit elsewhere on the page is a different model: every figure in
 this section is labelled with its engine.
 """
@@ -20,7 +22,6 @@ import polars as pl
 import streamlit as st  # type: ignore[import-untyped]
 
 from polaris_re.core.exceptions import PolarisComputationError, PolarisValidationError
-from polaris_re.gam import GamFit, gam
 from polaris_re.gam.cost_model import (
     CostModel,
     Engine,
@@ -40,7 +41,7 @@ from polaris_re.gam.fit_report import (
     saturation_lines,
     term_saturation,
 )
-from polaris_re.gam.formula import SmoothCall, TensorCall, parse_formula
+from polaris_re.gam.hgam_adapter import HGAM_VERSION, GamFit, SmoothCall, gam, parse_formula
 
 __all__ = ["GamRunResult", "render_gam_section", "run_gam_request"]
 
@@ -87,9 +88,9 @@ def default_formula(data: pl.DataFrame, basis: str = "count") -> str:
 
 
 HELP = (
-    'Verified subset only: s(x, bs="cr"|"tp", k=), numeric/factor by=, s(f, bs="re"), '
-    'ti(x, z, bs="cr"), factors a, a:b, offset(col). Anything else is refused by name '
-    "(docs/GAM_USER_GUIDE.md §5-§6)."
+    'An mgcv formula: s(x, bs="cr"|"tp"|"ps"|"cc", k=) with a numeric or factor by=, '
+    's(f, bs="re"), ti(x, z, bs="cr"), te(x, z), factors a, a:b, numeric columns, offset(col). '
+    "What hgam has not ported is refused by name."
 )
 
 
@@ -137,7 +138,12 @@ def prepare_frame(cells: pl.DataFrame, basis: str = "count") -> pl.DataFrame:
 
 
 def run_gam_request(data: pl.DataFrame, formula: str, family: str, engine: Engine) -> GamRunResult:
-    """Fit once. Refusals are RESULTS shown by name; ``bam`` is never replaced by ``gam``."""
+    """Fit once. Refusals are RESULTS shown by name; ``bam`` is never replaced by ``gam``.
+
+    A ``bam`` fit that stops without converging is a failure here, not a fit to show: its
+    iteration has diverged by then and the linear predictor can be off by more than 1 on the
+    log scale. (The engine this page used before raised an error on the same kind of draw.)
+    """
     import time
 
     t0 = time.perf_counter()
@@ -156,8 +162,15 @@ def run_gam_request(data: pl.DataFrame, formula: str, family: str, engine: Engin
                 tuple(str(w.message) for w in caught),
                 time.perf_counter() - t0,
             )
+    message = None
+    if engine == "bam" and not fit.converged:
+        message = f"bam: {NOT_CONVERGED_MARKER} in {fit.n_iterations} iterations; no fit is shown."
     return GamRunResult(
-        engine, fit, None, tuple(str(w.message) for w in caught), time.perf_counter() - t0
+        engine,
+        fit if message is None else None,
+        message,
+        tuple(str(w.message) for w in caught),
+        time.perf_counter() - t0,
     )
 
 
@@ -180,7 +193,7 @@ def effect_profiles(
     out: list[tuple[str, np.ndarray, np.ndarray, np.ndarray]] = []
     seen: set[str] = set()
     for term in parsed.terms:
-        if isinstance(term, TensorCall) or not isinstance(term, SmoothCall) or term.basis == "re":
+        if not isinstance(term, SmoothCall) or term.basis == "re":
             continue
         if term.variable in seen:
             continue
@@ -214,7 +227,8 @@ def render_gam_section(cells: pl.DataFrame, basis: str = "count") -> None:
     st.divider()
     st.header("GAM (HGAM fitter) — read-only")
     st.caption(
-        "Fits `polaris_re.gam` (the mgcv-parity engine) on the loaded data. This is a "
+        f"Fits the `hgam` package ({HGAM_VERSION}) on the loaded data. `hgam` is tested against "
+        "R's mgcv in its own repository; that comparison is not re-run here. This is a "
         "DIFFERENT model from the experience GAM above; numbers here are labelled with their "
         "engine. Nothing on this section feeds pricing."
     )
@@ -287,8 +301,6 @@ def render_gam_section(cells: pl.DataFrame, basis: str = "count") -> None:
             engine,
             n_rows,
             n_coef,
-            formula=formula,
-            family=family,
             available_gb=physical_memory_gb(),
         )
     except PolarisValidationError as exc:
@@ -317,6 +329,7 @@ def render_gam_section(cells: pl.DataFrame, basis: str = "count") -> None:
 
 
 NOT_PD_MARKER = "not positive definite"
+NOT_CONVERGED_MARKER = "the performance iteration did not converge"
 
 
 def failure_hint(message: str) -> str | None:
@@ -324,9 +337,17 @@ def failure_hint(message: str) -> str | None:
 
     The ``bam`` "X'WX + S_lambda is not positive definite" refusal is data dependent (the same
     formula fits other draws; ADR-266 side finding): the design is not identified at the
-    working weights. The hint states that and the two options the page offers; it does not
-    claim a cause beyond that. The ``bam`` engine is never replaced by ``gam`` silently.
+    working weights. A ``bam`` iteration that does not converge is data dependent in the same
+    way. The hint states that and the two options the page offers; it does not claim a cause
+    beyond that. The ``bam`` engine is never replaced by ``gam`` silently.
     """
+    if NOT_CONVERGED_MARKER in message:
+        return (
+            "The `bam` engine did not settle on smoothing parameters for this data and formula. "
+            "This is data dependent, not a page error. Options: lower `k` on the smooths, drop a "
+            "term, or select the `gam` engine and run again (a different, slower solver; the "
+            "page never switches engines for you)."
+        )
     if NOT_PD_MARKER in message:
         return (
             "The `bam` engine could not factor X'WX + S for this data and formula: the design "
@@ -337,6 +358,12 @@ def failure_hint(message: str) -> str | None:
         )
     return None
 
+
+DEVIANCE_EXPLAINED_NOTE = (
+    "Deviance explained: with an offset, `bam`'s figure ignores the offset and `gam`'s "
+    "includes it, as in mgcv. Do not compare the two."
+)
+"""Shown under every fit summary (ADR-268): the two engines take the null deviance differently."""
 
 # Substrings identifying NumPy/SciPy numerical warnings raised during REML optimisation (R-04).
 NUMERICAL_WARNING_PATTERNS = ("slogdet", "divide by zero", "overflow", "invalid value")
@@ -401,11 +428,9 @@ def _show(res: GamRunResult, data: pl.DataFrame, formula: str, basis: str = "cou
         st.warning(f"Basis saturation — {line}")
     try:
         st.code(str(fit.summary()))
-    except PolarisValidationError:
-        st.info(
-            "Fit summary not available for the **BAM** engine. "
-            "Review EDF per term in the table above."
-        )
+        st.caption(DEVIANCE_EXPLAINED_NOTE)
+    except PolarisValidationError as exc:
+        st.info(f"Fit summary not available: {exc} Review EDF per term in the table above.")
     _show_effects(fit, data, res.engine)
     _show_surface(fit, data, res.engine, basis)
 
@@ -417,7 +442,12 @@ def _show_effects(fit: GamFit, data: pl.DataFrame, engine: Engine) -> None:
         "and the other terms excluded (plot.gam convention); smooths are centred over the "
         "training rows; band = 2 x se from the term's block of the conditional Vp."
     )
-    for e in partial_effects(fit, data):
+    try:
+        effects = partial_effects(fit, data)
+    except PolarisValidationError as exc:
+        st.info(f"No partial effects: {exc}")
+        return
+    for e in effects:
         if e.kind == "curve":
             fig, ax = plt.subplots(figsize=(5, 3))
             ax.plot(e.axes[0], e.effect)
