@@ -1,10 +1,8 @@
 """The published ``hgam`` package behind Polaris conventions: Polars in, Polaris exceptions out.
 
 ``hgam`` is the mgcv-parity GAM engine that was developed in this repository and then moved to
-its own package. The dashboard's HGAM section fits with it through this module, and through this
-module only: nothing else in ``polaris_re`` imports ``hgam``. The engine still in this repository
-(``polaris_re.gam.api`` and ``polaris_re.analytics.gam_*``, which the package-level
-``polaris_re.gam.gam`` still is) is untouched and no longer reached from the dashboard.
+its own package. ``polaris_re.gam.gam`` and the dashboard's HGAM section fit with it through this
+module, and through this module only: nothing else in ``polaris_re`` imports ``hgam``.
 
 ``hgam`` is the optional extra ``hgam`` (it is GPL-2.0-or-later, ``polaris_re`` is MIT), so
 importing this module without it raises an :class:`ImportError` that says how to install it.

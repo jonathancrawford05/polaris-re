@@ -1,5 +1,10 @@
 # mgcv feature coverage — what the engine can express, and what is verified
 
+> **2026-12-26 (ADR-269): the engine this file is about is no longer in this repository.** It moved to
+> [`hgam`](https://github.com/jonathancrawford05/hgam), and its modules, scripts and `mgcv` comparisons
+> here were deleted (last on main at `e0167e5`). This table is frozen at that commit. For what is supported now see
+> `hgam`'s `docs/SCOPE.md`. `hgam`'s error messages still cite this file's section numbers.
+
 > **This file exists because a docstring's prose became a load-bearing target
 > for two weeks and nothing in the repo could contradict it.**
 > `CONFORMANCE_LEDGER.md` is a hypothesis log — one row per thing tried. It

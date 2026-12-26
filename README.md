@@ -209,22 +209,17 @@ uv run python scripts/perf_history.py --check-only    # analyse the log without 
 
 ---
 
-## Preview: `polaris_re.gam` — an `mgcv`-parity GAM engine
+## GAM fits: `polaris_re.gam`
 
-A **preview** of a Python GAM fitter that reproduces R's `mgcv` on a **verified subset** of
-the `gam()` formula language (`cr` smooths incl. `by`, `ti`, `re`, factors, offsets,
-`select=TRUE`; gaussian / poisson / quasipoisson / binomial). Fit, predict with standard
-errors, and summarise from one call; anything outside the subset is refused by name. It is
-not "`mgcv`-compatible" in general: the evidence is the generated, CI-pinned
-[parity report](docs/GAM_PARITY_REPORT.md) against R 4.6.1 / `mgcv` 1.9.4 (one pinned
-image, gates `eta` 2e-2 / `edf` 1 / relative `se.fit` 2e-2). See the
+`mgcv`-style GAM formulas on Polars DataFrames: fit, predict with standard errors, and summarise
+from one call. The fitting is done by [`hgam`](https://pypi.org/project/hgam/), the engine that was
+developed here and now has its own package, where it is tested against R's `mgcv`. What `hgam` has not
+ported is refused by name. The dashboard's HGAM section uses the same function. See the
 [user guide](docs/GAM_USER_GUIDE.md) and `notebooks/gam_parity_preview.ipynb`.
 
-This engine now lives in its own package, [`hgam`](https://pypi.org/project/hgam/), and the
-dashboard's HGAM section fits with that package. It is the optional extra `hgam`
-(GPL-2.0-or-later, while Polaris RE is MIT), so it is installed only by `--extra hgam` or
-`--all-extras`. The Docker image includes it; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
-The copy described here stays until it is removed in a later change (ADR-268).
+`hgam` is an optional extra (GPL-2.0-or-later, while Polaris RE is MIT), so it is installed only by
+`--extra hgam` or `--all-extras`. The Docker image includes it; see
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ```python
 from polaris_re.gam import GUIDE_FAMILY, GUIDE_FORMULA, gam, load_guide_example

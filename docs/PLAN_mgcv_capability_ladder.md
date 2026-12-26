@@ -1,5 +1,9 @@
 # Plan: climb the mgcv capability ladder — L1 through L5, reopened for a narrow near-term target formula
 
+> **2026-12-26 (ADR-269): the engine this file is about is no longer in this repository.** It moved to
+> [`hgam`](https://github.com/jonathancrawford05/hgam), and its modules, scripts and `mgcv` comparisons
+> here were deleted (last on main at `e0167e5`). Work on it continues there, not from this plan.
+
 > **STATUS: IN PROGRESS (REOPENED 2026-09-27) — Slice 6 DONE 2026-09-28 (ADR-234); Slice 3b DONE 2026-09-30 (ADR-235); Slice 7 MEASURED 2026-10-01 (ADR-236; far-phi disagreement); Slice 7b DONE 2026-10-01 (ADR-237; far-phi closed at tier 3, gate blocking); Slice 3e MEASURED 2026-10-02 (ADR-240). 3e/3f CLOSED 2026-10-03 by maintainer decision (ADR-240 amendment 1). **YIELDED 2026-10-03 (ADR-241): the active epic is now `PLAN_wood_outer_solver.md`; slice 7c is SUPERSEDED by it.** L1-L5 (the
 > original five slices) are COMPLETE — ADR-229 (L1), ADR-230 (L2), ADR-231
 > (L5), ADR-232 (L3), ADR-233 (L4). `docs/MGCV_FEATURE_COVERAGE.md` §4 marks

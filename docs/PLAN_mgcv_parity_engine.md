@@ -1,5 +1,9 @@
 # Plan: a Python GAM engine at parity with `mgcv` for the mortality-improvement workflow
 
+> **2026-12-26 (ADR-269): the engine this file is about is no longer in this repository.** It moved to
+> [`hgam`](https://github.com/jonathancrawford05/hgam), and its modules, scripts and `mgcv` comparisons
+> here were deleted (last on main at `e0167e5`). Work on it continues there, not from this plan.
+
 **Source:** maintainer direction 2026-08-10 (the target model form, supplied as R).
 **Predecessors:** ADR-189 + amendment 1 (the conformance suite, and the first run that
 used it), ADR-185 through ADR-188 (the penalized fitter this epic reuses).

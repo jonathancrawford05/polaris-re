@@ -1,14 +1,15 @@
 """The adapter over the published ``hgam`` package: Polars in, Polaris exceptions out.
 
 Own-criterion checks of the adapter, not parity evidence: ``hgam`` is compared with ``mgcv`` in
-its own repository. The comparison with the engine still in this repository is a check that the
-page's numbers did not move, between two versions of one lineage, so it is not parity either.
+its own repository.
 """
 
+import ast
 import subprocess
 import sys
 from datetime import date
 from decimal import Decimal
+from pathlib import Path
 
 import numpy as np
 import polars as pl
@@ -16,8 +17,10 @@ import pytest
 from hgam.errors import HgamNotImplementedError
 from hgam.frontend.api import gam as hgam_gam
 
+import polaris_re
+import polaris_re.gam
 from polaris_re.core.exceptions import PolarisComputationError, PolarisValidationError
-from polaris_re.gam import api as old_engine
+from polaris_re.gam import hgam_adapter
 from polaris_re.gam.cost_model import estimate_n_coef
 from polaris_re.gam.effects import improvement_surface, partial_effects
 from polaris_re.gam.hgam_adapter import gam, parse_formula
@@ -165,24 +168,7 @@ def test_a_constant_smooth_covariate_is_still_refused() -> None:
             gam('y ~ s(x, bs="cr", k=5) + s(z, bs="cr", k=5)', d, "gaussian", **engine)
 
 
-# --- the page's numbers did not move ------------------------------------------------------
-
-
-@pytest.mark.parametrize("engine", [{}, BAM], ids=["gam", "bam"])
-def test_the_page_formula_agrees_with_the_engine_it_replaces(engine: dict[str, object]) -> None:
-    """MEASUREMENT between two versions of one lineage, not parity. Dropped with the old engine."""
-    d = _cells()
-    new = gam(PAGE_FORMULA, d, "poisson", **engine)
-    old = old_engine.gam(PAGE_FORMULA, d, "poisson", **engine)
-    assert new.converged and old.converged
-    np.testing.assert_allclose(new.eta, old.eta, atol=2e-3)
-    np.testing.assert_allclose(new.edf_total, old.edf_total, atol=0.1)
-    np.testing.assert_allclose(
-        new.predict(d, se_fit=True)[1], old.predict(d, se_fit=True)[1], rtol=0.02
-    )
-
-
-# --- terms hgam fits and the old engine refused -------------------------------------------
+# --- every term kind the page can draw ----------------------------------------------------
 
 
 @pytest.mark.parametrize(
@@ -233,6 +219,39 @@ def test_a_linear_year_term_has_an_improvement_surface() -> None:
     np.testing.assert_allclose(s.mi, 1.0 - np.exp(fit.coef_full[1]), rtol=1e-9)
 
 
+# --- the package's public names -----------------------------------------------------------
+
+
+def test_the_package_names_are_the_adapters() -> None:
+    for name in ("GamFit", "GamSummary", "ParsedFormula", "SmoothSummary", "gam", "parse_formula"):
+        assert getattr(polaris_re.gam, name) is getattr(hgam_adapter, name)
+    assert all(hasattr(polaris_re.gam, name) for name in polaris_re.gam.__all__)
+    with pytest.raises(AttributeError, match="r_factor_levels"):
+        polaris_re.gam.r_factor_levels  # noqa: B018
+
+
+def test_only_the_adapter_imports_hgam_and_only_the_dashboard_imports_the_gam_package() -> None:
+    """``THIRD_PARTY_NOTICES.md`` states the first half. The second keeps ``hgam`` optional and
+    ``analytics`` / ``core`` free of ``polaris_re.gam``."""
+    root = Path(polaris_re.__file__).parent
+    hgam_importers, gam_importers = set(), set()
+    for path in root.rglob("*.py"):
+        for node in ast.walk(ast.parse(path.read_text())):
+            if isinstance(node, ast.Import):
+                modules = [a.name for a in node.names]
+            elif isinstance(node, ast.ImportFrom):
+                modules = [node.module or ""]
+            else:
+                continue
+            where = path.relative_to(root)
+            if any(m == "hgam" or m.startswith("hgam.") for m in modules):
+                hgam_importers.add(where.as_posix())
+            if any((m + ".").startswith("polaris_re.gam.") for m in modules):
+                gam_importers.add(where.parts[0])
+    assert hgam_importers == {"gam/hgam_adapter.py"}
+    assert gam_importers == {"gam", "dashboard"}
+
+
 # --- without the extra --------------------------------------------------------------------
 
 
@@ -240,10 +259,12 @@ def test_polaris_imports_without_hgam_and_the_adapter_says_how_to_install_it() -
     code = (
         "import sys; sys.modules['hgam'] = None\n"
         "import polaris_re, polaris_re.gam, polaris_re.dashboard.views.experience_improvement\n"
-        "try:\n"
-        "    import polaris_re.gam.hgam_adapter\n"
-        "except ImportError as exc:\n"
-        "    print(exc)\n"
+        "train, new = polaris_re.gam.load_guide_example()\n"
+        "for name in ('polaris_re.gam.hgam_adapter import gam', 'polaris_re.gam import gam'):\n"
+        "    try:\n"
+        "        exec('from ' + name)\n"
+        "    except ImportError as exc:\n"
+        "        print(exc)\n"
     )
     done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
-    assert "--extra hgam" in done.stdout
+    assert done.stdout.count("--extra hgam") == 2
