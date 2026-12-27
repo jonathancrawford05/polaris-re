@@ -200,7 +200,7 @@ class GamFit(_api.GamFit):  # type: ignore[misc]
 
     @_translated
     def vcov(self, unconditional: bool = False) -> np.ndarray:
-        """``Vp``, or ``Vc`` with ``unconditional=True`` (REML fits only)."""
+        """``Vp``, or ``Vc`` with ``unconditional=True`` (refused for some ``gam`` terms)."""
         out: np.ndarray = super().vcov(unconditional)
         return out
 

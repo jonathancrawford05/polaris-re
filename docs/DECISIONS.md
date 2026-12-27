@@ -25788,7 +25788,7 @@ Added to `polaris_re/core/verification.py`: an engine-against-itself comparison 
 1. `polaris_re/gam/hgam_adapter.py` is the one module that imports `hgam`: Polars frames in, `PolarisValidationError` / `PolarisComputationError` out. `effects.py`, `fit_report.py`, `cost_model.py` and the dashboard section use it.
 2. *(Done: ADR-269 deletes it.)* The engine in this repository stays, unchanged, until a second PR deletes it. `polaris_re.gam.gam` (package level), the user guide, the notebook, the parity report and the `mgcv-conformance` workflow still mean that engine; they move or go together in that PR. Nothing dispatches between the two at run time: a fit from `polaris_re.gam.gam` is not an input to `effects.py` any more.
 3. `hgam` is an optional extra of its own, not part of `[dashboard]`: it is GPL-2.0-or-later (a derivative of `mgcv`) and this project is MIT. Without it `polaris_re` imports, the page opens, and the section says how to install it. `uv sync --all-extras`, and so CI and the Docker image, does install it.
-4. The version is capped (`>=0.4.0,<0.5`) because the adapter reads `hgam.engine` and `hgam.frontend`, which are not `hgam`'s documented API.
+4. The version is capped (`>=0.4.0,<0.5`; ADR-269 moves it to `>=0.5.0,<0.6`) because the adapter reads `hgam.engine` and `hgam.frontend`, which are not `hgam`'s documented API.
 
 **Licensing and distribution.** Decision (maintainer, 2026-12-24): `hgam` stays in `--all-extras` and so in the Docker image. That is acceptable because the image is not distributed: `ci.yml` builds it with `push: false`, and no workflow here publishes it. `THIRD_PARTY_NOTICES.md` records the dependency.
 - *What distributing the image would require:* pass `hgam` on under GPL-2.0-or-later with its licence text (already in `site-packages/hgam-*.dist-info/licenses/LICENSE`); provide its source or a written offer of it; and accept that the combined image is commonly treated as one work under GPL terms.
@@ -25817,6 +25817,7 @@ Added to `polaris_re/core/verification.py`: an engine-against-itself comparison 
 2. `polaris_re.gam.gam` keeps its name and is now the adapter's `gam`, loaded on first use, so `import polaris_re.gam` still works without `hgam`. `GamFit`, `GamSummary`, `SmoothSummary`, `ParsedFormula` and `parse_formula` come the same way. `ORACLE_COLLATION`, `r_factor_levels` and `structural_rank_deficiency` are no longer exported.
 3. The user guide and the preview notebook describe and run `hgam`.
 4. `threadpoolctl` is no longer a direct dependency; only the engine used it.
+5. The `hgam` range moves from `>=0.4.0,<0.5` to `>=0.5.0,<0.6`. 0.5.0 holds the three quantities below to `mgcv`, and corrects the unconditional covariance that 0.4.0 returned.
 
 **What stays, and why.**
 - `experience_gam.py` (`ExperienceGAM`, `TensorMIModel`, `BayesianTensorMIModel`): the CLI and dashboard use it. Its retirement is a separate plan (`PLAN_gam_dashboard_stabilise_retire.md`).
@@ -25824,12 +25825,19 @@ Added to `polaris_re/core/verification.py`: an engine-against-itself comparison 
 - `scripts/gam_slogdet_locate.py`, `gam_slogdet_warning_study.py`: they use only `polaris_re.gam.gam`, and ADR-266 still asks for a run of the locator.
 - `PolarisRankDeficiencyWarning` in `core/exceptions.py`: unused now, but removing it would move the fingerprint of four stamped measurement documents for no gain.
 
-**What happened to the comparison with `mgcv`.** `hgam`'s own CI regenerates its reference values with `mgcv` 1.9-4 in a pinned image and tests against them: coefficients' linear predictor, standard errors, edf, bases and penalties, prediction, the summary tables, `bam`'s binning and discrete fit, `select=TRUE`, fixed and estimated scale. Three comparisons that ran here have no counterpart there, as of `hgam` 0.4.0:
+**What happened to the comparison with `mgcv`.** `hgam`'s own CI regenerates its reference values with `mgcv` 1.9-4 in a pinned image and tests against them: the linear predictor, standard errors, edf, bases and penalties, prediction, the summary tables, `bam`'s binning and discrete fit, `select=TRUE`, fixed and estimated scale. This deletion waited for `hgam` 0.5.0, which added the three comparisons that until then ran only here:
 - `vcov(unconditional=True)` of a REML fit against `mgcv`'s `Vc`;
 - the outer Hessian of the REML score;
 - the derivative of the linear predictor with respect to the log smoothing parameters.
 
-The maintainer's ILEC real-data trial against `mgcv` also ran on this engine only. Its results are kept as a record and say nothing about `hgam`. The dashboard uses none of the three quantities directly, and its bands are the conditional ones.
+That these are compared there is `hgam`'s result, read from its tests (`test_gam_rho_derivatives.py`, `test_gam_vc.py`, `test_bam_vc.py`); it was not re-run here.
+
+**`hgam` 0.4.0 to 0.5.0, through the adapter (MEASUREMENT, two versions of one package, not parity).** 170 calls on synthetic age x year cells and the guide's data (8 formulas, Poisson and quasi-Poisson, `gam` and `bam`, with and without `select`; 12 are refused by both versions).
+- Discrete `bam` fits are identical. `gam` linear predictors move by at most 2.4e-7 and conditional standard errors by at most 3.0e-5 relative. The dashboard's bands are conditional, so it shows the same numbers.
+- Unconditional standard errors of `gam` move by at most 0.09%, except one `select=True` fit of two thin-plate smooths, where they move by 7.3%. There 0.4.0 gave a value below the conditional one, which this correction cannot do; 0.5.0 does not.
+- `unconditional=True` is new for discrete `bam`, and is now refused for a `gam` fit with an `fs` term, where 0.4.0 returned a number. Nothing in the CLI or dashboard asks for it.
+
+The maintainer's ILEC real-data trial against `mgcv` also ran on this engine only. Its results are kept as a record and say nothing about `hgam`.
 
 **Tests.** The deleted test files hold 828 test functions. 418 of them have a counterpart of the same name in `hgam`'s suite (matched by name, not by content). Most of the other 410 are the comparison harness here (which `hgam` replaces with its own), or tests of probes and diagnostics that are gone.
 

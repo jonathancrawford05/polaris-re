@@ -222,6 +222,24 @@ def test_a_linear_year_term_has_an_improvement_surface() -> None:
 # --- the package's public names -----------------------------------------------------------
 
 
+def test_unconditional_errors_work_for_bam_and_are_refused_for_a_gam_with_fs() -> None:
+    """``hgam`` 0.5.0. Own-criterion: the correction for estimated smoothing parameters can only
+    widen a standard error."""
+    data = _cells()
+    big = gam(PAGE_FORMULA, data, "poisson", **BAM)
+    _, se = big.predict(data, "link", se_fit=True)
+    _, se_c = big.predict(data, "link", se_fit=True, unconditional=True)
+    assert np.all(se_c >= se * (1 - 1e-12)) and np.any(se_c > se)
+    surface = improvement_surface(big, data)
+    wider = improvement_surface(big, data, unconditional=True)
+    np.testing.assert_array_equal(surface.mi, wider.mi)
+
+    fs = gam('y ~ s(x, f, bs="fs", k=5, xt=list(bs="cr"))', _frame(), "gaussian")
+    assert fs.vcov().shape[0] == fs.coef_full.size
+    with pytest.raises(PolarisComputationError, match="Vc"):
+        fs.vcov(unconditional=True)
+
+
 def test_the_package_names_are_the_adapters() -> None:
     for name in ("GamFit", "GamSummary", "ParsedFormula", "SmoothSummary", "gam", "parse_formula"):
         assert getattr(polaris_re.gam, name) is getattr(hgam_adapter, name)

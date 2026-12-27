@@ -66,8 +66,8 @@ print(rate[:3], rate_se[:3])
 `predict` takes a DataFrame with the training covariates (and the offset column, if the formula has
 one). `se_fit=True` is `predict.gam(..., se.fit=TRUE)`: the Bayesian posterior covariance `Vp`,
 scaled by the fitted dispersion. `unconditional=True` adds the Wood-Pya-Säfken
-smoothing-parameter-uncertainty correction (`Vc`). `hgam` 0.4.0's CI does not compare `Vc` with
-`mgcv`; the last comparison was made here, before ADR-269, with the engine `hgam` grew from. A factor
+smoothing-parameter-uncertainty correction (`Vc`), which `hgam`'s CI compares with `mgcv` since 0.5.0. It
+is refused for a `gam` fit with an `fs` or `t2` term, or with a dropped coefficient (section 5). A factor
 level not seen in training is refused.
 
 ### Large data
@@ -78,8 +78,8 @@ print(big.converged, big.edf_total)
 ```
 
 This is `mgcv`'s `bam(method="fREML", discrete=TRUE)`, which bins covariates and never forms the full
-design. Check `converged`: a `bam` fit that stopped early can be far off. `unconditional=True` is
-refused for these fits.
+design. Check `converged`: a `bam` fit that stopped early can be far off. `unconditional=True`
+works for these fits too, from `hgam` 0.5.0.
 
 ## 3. Choosing the family
 

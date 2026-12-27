@@ -4179,5 +4179,4 @@ Provenance: INDEPENDENT comparison (Polaris two-start fit vs `mgcv` `quasipoisso
 
 ## Addendum 2026-12-26 — the GAM engine is deleted (ADR-269)
 - Entries above that name `analytics/gam_*.py`, `gam/bam_*.py`, `fit_polaris_gam` or their probes no longer have a target here. Carry any still wanted to `hgam`; they are not work items of this repository.
-- **2nd-order (NICE-TO-HAVE, for `hgam`):** hold `vcov(unconditional=True)` of a REML fit to `mgcv`'s `Vc`. The comparison ran here until ADR-269 and `hgam` 0.4.0 has no counterpart. Source: ADR-269.
 - **Maintainer decision, not a routine one:** whether `PenalizedTensorMIModel` and its conformance suite go too. It has no caller in the product, CLI or dashboard. Source: ADR-269.
