@@ -25860,9 +25860,11 @@ The maintainer's ILEC real-data trial against `mgcv` also ran on this engine onl
 4. `mgcv` runs in the machine's own R, not in an emulated container. A result is therefore tier L-native (ADR-260 amendment 3), not the pinned image.
 5. The adapter's `gam` passes on `hgam`'s diagnostic switch `allow_unverified_select`. `T3b` is refused without it. Nothing else in the repository uses it.
 
-**What made-up data shows** (tier 1: R 4.3.3, `mgcv` 1.9.1, `hgam` 0.5.0; 60,797 cells at most, `write_ilec_like(ages=range(20, 96), bands=5, share=0.5)` in `tests/test_gam/_ilec_like.py`; Poisson counts from an invented rate, so not a claim about ILEC). Largest differences from `mgcv`, with the deleted engine (`e0167e5`) on the same cells:
+**What made-up data shows** (tier 1: R 4.3.3, `mgcv` 1.9.1, `hgam` 0.5.0; 60,797 cells at most, `write_ilec_like(ages=range(20, 96), bands=5, share=0.5)` in `tests/test_gam/_ilec_like.py`; Poisson counts from an invented rate, so not a claim about ILEC). Largest differences from `mgcv`, with the deleted engine (`e0167e5`) on the same cells. One local run; no CI job repeats it.
 
-| cell | engine | eta (gate 2e-2) | eta / se (0.1) | se, relative (2e-2) | missed | eta / se at `hgam`'s smoothing parameters |
+**5 of 8 columns are parity evidence; the rest are not.** Parity evidence: `eta`, `se`, `edf_total`, `term_edf`, `log10_sp`. Harness only (not parity): `eta at hgam's sp` (ECHO), `se at hgam's sp` (ECHO). **Reference-internal — NOT parity:** `REML score, hgam's sp minus mgcv's`. Both operands are the reference; this engine is absent, so these are evidence about the reference and none about us. (derived from `CLAIM`; the table shows `eta`, `se` and, in the last column, `eta at hgam's sp`.)
+
+| cell | engine | eta (gate 2e-2) | eta / se (0.1) | se, relative (2e-2) | missed | ECHO, not parity: eta / se at `hgam`'s smoothing parameters |
 |---|---|---|---|---|---|---|
 | `T1_mid` | deleted | 2.4e-5 | 3.4e-4 | 1.1e-4 | | |
 | | `hgam` | 1.5e-9 | 1.1e-8 | 4.6e-9 | | 2.1e-12 |

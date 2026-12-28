@@ -232,7 +232,10 @@ def compare(
     smooths = {str(s["label"]): float(s["edf"]) for s in mgcv["smooths"]}  # type: ignore[attr-defined]
     if smooths.keys() != hgam_smooths.keys():
         raise PolarisValidationError("the two fits have different smooth terms.")
-    d_sp = np.abs(hgam["log10_sp"] - np.asarray(mgcv["log10_sp"], dtype=np.float64))
+    log10_sp = np.asarray(mgcv["log10_sp"], dtype=np.float64)
+    if log10_sp.shape != hgam["log10_sp"].shape:
+        raise PolarisValidationError("the two fits have different numbers of smoothing parameters.")
+    d_sp = np.abs(hgam["log10_sp"] - log10_sp)
     out: dict[str, object] = {
         "eta_max_abs": float(d_eta.max()),
         "eta_rms": float(np.sqrt(np.mean(d_eta**2))),

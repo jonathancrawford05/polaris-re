@@ -143,6 +143,8 @@ def test_fits_of_different_models_are_not_compared() -> None:
         t.compare(hgam, {"s(z)": 5.0}, mgcv, at)
     with pytest.raises(PolarisValidationError, match="row counts"):
         t.compare(hgam, {"s(x)": 5.0}, {**mgcv, "eta": [1.0], "se": [1.0]}, at)
+    with pytest.raises(PolarisValidationError, match="smoothing parameters"):
+        t.compare(hgam, {"s(x)": 5.0}, {**mgcv, "log10_sp": [1.0, 2.0, 3.0]}, at)
 
 
 # --- whole runs, and the output contract ------------------------------------------------------
