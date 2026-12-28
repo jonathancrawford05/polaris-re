@@ -233,6 +233,14 @@ def test_the_output_refuses_anything_not_listed(stand_in_run: tuple, change) -> 
         t.check_output(out)
 
 
+def test_a_machine_without_git_still_gets_its_output(
+    stand_in_run: tuple, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setenv("PATH", str(tmp_path))
+    assert t._commit() == "unknown"
+    t.check_output({**stand_in_run[2], "polaris_commit": "unknown"})
+
+
 def test_the_scratch_folder_must_be_outside_the_repository(ilec: Path) -> None:
     with pytest.raises(SystemExit, match="outside the repository"):
         t.main(["--ilec", str(ilec), "--work", str(ROOT / "scratch"), "--out", "x.json"])

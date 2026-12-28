@@ -293,7 +293,7 @@ _FIT: Final[dict[str, Check]] = {
 SCHEMA: Final[dict[str, object]] = {
     "schema": _text("gam_ilec_trial/1"),
     "claim": lambda v: v == CLAIM.claim,
-    "polaris_commit": _text(r"[0-9a-f]{40}(-dirty)?"),
+    "polaris_commit": _text(r"[0-9a-f]{40}(-dirty)?|unknown"),
     "system": _text(r"(Darwin|Linux|Windows) [A-Za-z0-9_]{1,12}"),
     "versions": {k: _VERSION for k in ("hgam", "numpy", "scipy", "python", "r", "mgcv")},
     "cells": [
@@ -487,12 +487,19 @@ def run_cell(work: Path, cell: str, rscript: str) -> dict[str, object]:
 
 
 def _commit() -> str:
-    git = ["git", "-C", str(REPO)]
-    head = subprocess.run([*git, "rev-parse", "HEAD"], capture_output=True, text=True, check=True)
-    changed = subprocess.run(
-        [*git, "status", "--porcelain", "-uno"], capture_output=True, text=True, check=True
-    )
-    return head.stdout.strip() + ("-dirty" if changed.stdout.strip() else "")
+    """The commit that ran, or ``unknown`` without ``git`` or outside a checkout: hours of fits are
+    not lost over it."""
+
+    def git(*command: str) -> str:
+        done = subprocess.run(
+            ["git", "-C", str(REPO), *command], capture_output=True, text=True, check=True
+        )
+        return done.stdout.strip()
+
+    try:
+        return git("rev-parse", "HEAD") + ("-dirty" if git("status", "--porcelain", "-uno") else "")
+    except (OSError, subprocess.CalledProcessError):
+        return "unknown"
 
 
 def report(output: Mapping[str, object]) -> str:
