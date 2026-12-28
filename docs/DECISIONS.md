@@ -25806,9 +25806,9 @@ Added to `polaris_re/core/verification.py`: an engine-against-itself comparison 
 **MEASUREMENT (two versions of one lineage, not parity).** 40 synthetic fits (4 formulas, 5 families, `gam` / `bam`): `hgam` fitted 40, the engine here 29. On those 29 `eta` differs by at most 4.0e-3. The run-time estimates on the page were measured on the engine here; one synthetic fit of 110,000 rows and 75 coefficients took 16.8 s with `hgam` against 19.7 s (`gam`) and 1.7 s against 2.1 s (`bam`), so they are kept, with a line saying what they were measured on. These figures are for `hgam` 0.4.0; 0.3.0 gave the same linear predictors, standard errors and edf on all 40 fits.
 
 
-## ADR-269: the GAM engine in this repository is deleted; `hgam` is the only one (PROPOSED)
+## ADR-269: the GAM engine in this repository is deleted; `hgam` is the only one (ACCEPTED)
 
-**Status:** PROPOSED 2026-12-26. Completes ADR-268, decision 2. No pricing path touched. No new comparison with `mgcv` was made here, so nothing below is parity evidence (ADR-193).
+**Status:** ACCEPTED 2026-12-27 (proposed 2026-12-26). Confirmed by the maintainer in the working conversation on 2026-12-27, together with the three points PR #288 put to them: the removed and changed tests, the ILEC trial document's new producer in `measurement_provenance.py`, and the wording in `THIRD_PARTY_NOTICES.md`. Completes ADR-268, decision 2. No pricing path touched. No new comparison with `mgcv` was made here, so nothing below is parity evidence (ADR-193).
 
 **Context.** Since ADR-268 the dashboard fits with the published `hgam` package. The engine here was left with no caller but its own tests, probes, guide and notebook, and every fix would have had to land twice.
 
