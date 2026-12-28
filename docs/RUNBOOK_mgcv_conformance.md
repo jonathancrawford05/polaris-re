@@ -1,5 +1,8 @@
 # Runbook — the `mgcv` conformance run
 
+> **Scope since 2026-12-26 (ADR-269):** the workflow and this runbook cover the penalized MI surface,
+> `experience_gam_penalized.py`. The GAM engine's comparisons moved out with the engine, to `hgam`.
+
 **What it settles:** three quantities the penalized MI surface reports were *adopted from
 `mgcv` and unverified* (`PLAN_penalized_mi_surface.md` Anchor 8) — `tr(F)` as the
 per-term EDF, the Kass-Steffey unconditional covariance, and Wood's `gamma`.

@@ -1,5 +1,10 @@
 # Measurement — unconditional coverage of the penalized MI band
 
+> **Frozen 2026-12-26 (ADR-269).** The study script was removed with the GAM engine, because the
+> `ks-analytic` and `wps2016` bands below came from that engine (`gam_uncertainty_mi.py`). The fitter being
+> measured, `experience_gam_penalized.py`, is unchanged, and a change to it still trips the provenance
+> gate. To re-run the study, check out `e0167e5`. This note is the only edit; the rest is as generated.
+
 **Produced by:** `scripts/unconditional_coverage_study.py` (slice 4, `docs/PLAN_penalized_mi_surface.md`).
 **Companion to:** ADR-187's conditional study, and the gate PLAN Anchor 7 sets.
 
@@ -91,10 +96,10 @@ The rejected-grid-point columns are the direct evidence for slice 4's first piec
 - **`mgcv` parity and coverage are different claims.** The row above says this band is the same object `mgcv` computes. It does not say that object is well-calibrated — that is what the coverage column measures, and the two could in principle disagree. Read them as two facts, not one.
 
 <!-- measurement-provenance
-fingerprint: 3f7bb7de0754c8c2fdced8b55b9a0e2a1a2e2bddd2912fcae9336cf2c3a80f1d
-generated: 2026-10-10
-producer: scripts/unconditional_coverage_study.py
+fingerprint: 62f4853a6bcc7aa4e47b2d52b5c506140267c61229fc74909765b8d63f7036ce
+generated: 2026-12-26
+producer: src/polaris_re/analytics/experience_gam_penalized.py
 method: asserted
-head: a290801
-note: 2026-10-10 ADR-256: the only closure change is an added exception class (core/exceptions.py PolarisRankDeficiencyWarning) and a UserWarning emitted by the parity-stack fit when a design has an unidentified direction. The measured path (identified designs, no warning raised, no numeric code touched) is unchanged; not regenerated.
+head: e0167e5
+note: 2026-12-26 ADR-269: the study script was removed with the GAM engine, so the producer is now the measured fitter itself (experience_gam_penalized.py, unchanged by ADR-269). Before the removal the study was re-run on e0167e5 and its output matched this document line for line.
 -->

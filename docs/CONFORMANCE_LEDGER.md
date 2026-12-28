@@ -1,5 +1,10 @@
 # The `mgcv` conformance ledger
 
+> **2026-12-26 (ADR-269): the engine this file is about is no longer in this repository.** It moved to
+> [`hgam`](https://github.com/jonathancrawford05/hgam), and its modules, scripts and `mgcv` comparisons
+> here were deleted (last on main at `e0167e5`). Rows below that name its modules are a record; new hypotheses about it are
+> logged there. This ledger stays open for the penalized MI surface (`experience_gam_penalized.py`).
+
 Append-only, one row per hypothesis tried (`docs/ROUTINE_MGCV_PARITY.md`). The `tier +
 digest` column is not bookkeeping: without it, a row measured on local apt R and a row
 measured on the pinned image read identically, and the ledger's whole purpose —

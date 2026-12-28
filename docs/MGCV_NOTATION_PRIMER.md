@@ -1,5 +1,9 @@
 # A working primer on `mgcv` formula notation and HGAMs
 
+> **2026-12-26 (ADR-269):** the probe script this primer cites, `scripts/mgcv_penalty_count_probe.R`, was
+> removed with the GAM engine and is last on main at `e0167e5`. It compares `mgcv` with itself, so the
+> readings below are unaffected; nothing in this repository re-checks them any more.
+
 **Written 2026-09-16** for the polaris-re parity objective. **Every number in
 this document was measured**, on R 4.3.3 / mgcv 1.9.1, not recalled — the
 counting rules in §3 and §4 in particular are stated as predictions and then

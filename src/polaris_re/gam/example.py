@@ -1,9 +1,8 @@
 """The worked example of ``docs/GAM_USER_GUIDE.md`` — one formula, one data set.
 
-Preview slice P5. The same formula string and the same committed CSVs are read by the
-guide, the notebook, and the R probe that fits the example under ``mgcv``
-(``scripts/gam_formula_probe.R``), so the guide's example is itself a row of the
-generated parity report. The data are synthetic (``scripts/gam_guide_example_data.py``).
+The same formula string and the same committed CSVs are read by the guide and by
+``notebooks/gam_parity_preview.ipynb``. The data are synthetic
+(``scripts/gam_guide_example_data.py``).
 """
 
 from pathlib import Path
@@ -16,7 +15,7 @@ GUIDE_FORMULA = (
     "deaths ~ offset(log_exposure) + sex + s(age, k = 8, bs = 'cr') + "
     "s(duration, k = 6, bs = 'cr') + ti(age, duration, k = c(6, 4), bs = 'cr')"
 )
-"""Verified-subset terms only: offset, a parametric factor, two ``cr`` smooths, a ``ti``."""
+"""An offset, a parametric factor, two ``cr`` smooths and a ``ti``."""
 
 GUIDE_FAMILY = "quasipoisson"
 

@@ -1,13 +1,12 @@
 #!/usr/bin/env python3
-"""Write the synthetic data set behind ``docs/GAM_USER_GUIDE.md`` (preview slice P5).
+"""Write the synthetic data set behind ``docs/GAM_USER_GUIDE.md``.
 
 Usage: gam_guide_example_data.py [output_dir]      (default: data/gam_preview)
 
 Synthetic mortality-style claims: overdispersed counts at (age, duration, sex) with an
 exposure column. NOT experience data and not derived from any (DATA_LICENSING.md §1).
 Continuous columns are rounded before writing so Polars and R's ``read.csv`` parse
-identical decimal strings; the committed CSVs are what both sides of the guide's
-mgcv comparison read.
+identical decimal strings.
 """
 
 import sys

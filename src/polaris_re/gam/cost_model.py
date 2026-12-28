@@ -22,7 +22,7 @@ only an upper bound. The model reports that bound; the memory the page can state
 ``bam`` model and the synthetic ``gam`` measurement in
 ``docs/measurements/gam_dashboard_memory_*.json``.
 
-**The tables were measured on the engine in this repository, before the page moved to the
+**The tables were measured on the engine this repository had before the page moved to the
 published ``hgam`` package**, and have not been re-measured there. The page says so with every
 estimate (:attr:`CostEstimate.notes`).
 """

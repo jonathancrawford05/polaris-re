@@ -1,5 +1,9 @@
 # Runbook: local ILEC attribution probe (ADR-260 amendment 1)
 
+> **2026-12-26 (ADR-269): the engine this file is about is no longer in this repository.** It moved to
+> [`hgam`](https://github.com/jonathancrawford05/hgam), and its modules, scripts and `mgcv` comparisons
+> here were deleted (last on main at `e0167e5`). The commands below no longer run here; kept as a record.
+
 **Purpose.** Check on real cells what Stage A inferred from structure: (1) nothing is binned
 (every covariate has at most 1000 unique values) and (2) `bam(discrete=TRUE)`'s gap from `gam` is
 the algorithm, so `bam(discrete=FALSE)` and `bam(discrete=TRUE)` agree closely. Not blocking Stage B.

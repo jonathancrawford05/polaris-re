@@ -14,7 +14,7 @@ and — more importantly — what it is not.
 
     # Regenerate the document here and stamp it (strongest form)
     uv run python scripts/measurement_stamp.py stamp \
-        docs/MEASUREMENT_unconditional_coverage.md --run
+        docs/MEASUREMENT_gam_ramp_mechanism.md --run
 
     # Stamp a document regenerated elsewhere — e.g. a session holding the experience
     # cache. The note is REQUIRED and is carried in the document.

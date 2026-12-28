@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build ``notebooks/gam_parity_preview.ipynb`` (preview slice P5) and execute its code.
+"""Build ``notebooks/gam_parity_preview.ipynb`` and execute its code.
 
 The notebook runs the worked example of ``docs/GAM_USER_GUIDE.md``. Cells are executed
 in-process, in order, and their printed output stored, so the committed notebook carries
@@ -18,13 +18,11 @@ import nbformat
 _CELLS: list[tuple[str, str]] = [
     (
         "markdown",
-        "# Polaris GAM — parity preview, worked example\n\n"
-        "**Preview.** `polaris_re.gam` fits a *verified subset* of `mgcv`'s formula language "
-        "by REML. It is not `mgcv`-compatible in general: see `docs/GAM_USER_GUIDE.md` for "
-        "the subset, the refusal list, the oracle version and the gates, and "
-        "`docs/GAM_PARITY_REPORT.md` for the generated comparison against `mgcv`. This "
-        "notebook is the guide's §2, and the same formula and CSVs are fitted by `mgcv` in "
-        "CI (report §4).",
+        "# Polaris GAM — worked example\n\n"
+        "`polaris_re.gam` fits `mgcv`-style formulas on Polars frames with the published "
+        "`hgam` package (the optional extra `hgam`). This notebook is §2 of "
+        "`docs/GAM_USER_GUIDE.md`, which says what is supported, what is refused, and what "
+        "stands behind the numbers.",
     ),
     (
         "code",
@@ -34,9 +32,9 @@ _CELLS: list[tuple[str, str]] = [
         "print(GUIDE_FORMULA)\n"
         "train.head()",
     ),
-    ("markdown", "## Fit\n\nOne call, no solver options; the search is deterministic Newton REML."),
+    ("markdown", "## Fit\n\nOne call; the smoothing parameters come from a deterministic REML search."),
     ("code", "fit = gam(GUIDE_FORMULA, train, GUIDE_FAMILY)\nprint(fit.converged)"),
-    ("markdown", "## Summary\n\nNo p-values: they are outside the verified subset."),
+    ("markdown", "## Summary\n\nThe footer says which smooth-term tests `hgam` has ported."),
     ("code", "print(fit.summary())"),
     (
         "markdown",
@@ -54,14 +52,14 @@ _CELLS: list[tuple[str, str]] = [
     ),
     (
         "markdown",
-        "## What is refused\n\nAnything outside the verified subset is refused by name — "
-        "here a bare `s(x)`, whose `mgcv` default basis (`tp`) is not yet verified.",
+        "## What is refused\n\nWhat `hgam` has not ported is refused by name, never "
+        "approximated — here a transformed variable, which belongs in Polars.",
     ),
     (
         "code",
         "from polaris_re.core.exceptions import PolarisValidationError\n\n"
         "try:\n"
-        '    gam("deaths ~ s(age)", train, "quasipoisson")\n'
+        '    gam("deaths ~ log(age)", train, "quasipoisson")\n'
         "except PolarisValidationError as exc:\n"
         "    print(exc)",
     ),
