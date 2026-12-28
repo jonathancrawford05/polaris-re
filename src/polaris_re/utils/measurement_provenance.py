@@ -143,19 +143,17 @@ class MeasurementSource(PolarisBaseModel):
 MANIFEST: tuple[MeasurementSource, ...] = (
     MeasurementSource(
         document="docs/MEASUREMENT_unconditional_coverage.md",
-        producer="src/polaris_re/analytics/experience_gam_penalized.py",
+        producer="docs/MEASUREMENT_unconditional_coverage.md",
         regeneration=(
-            "NOT REGENERABLE HERE since ADR-269 removed the study script: two of its four "
-            "bands came from the GAM engine that moved to `hgam`. Check out e0167e5 and run "
-            "`uv run python scripts/unconditional_coverage_study.py -o /tmp/unconditional.json "
-            "--markdown /tmp/unconditional.md` (~20 minutes) to reproduce the document as it "
-            "stands. If this gate fires, `experience_gam_penalized.py` has changed since, and "
-            "the document describes a fitter that is no longer here."
+            "NOT REGENERABLE HERE. The study script went with ADR-269 and the fitter it measured "
+            "with ADR-271. Check out e0167e5 and run `uv run python "
+            "scripts/unconditional_coverage_study.py -o /tmp/unconditional.json --markdown "
+            "/tmp/unconditional.md` (~20 minutes) to reproduce the document."
         ),
         note=(
-            "The document ADR-203 found stale. The producer named here is the fitter the "
-            "document measures, so a change to it is still caught although the study cannot "
-            "be re-run on this branch."
+            "The document ADR-203 found stale, now a frozen record. No code in this repository "
+            "produces it and no raw output was committed, so it names itself as producer and stays "
+            "unstamped: a stamp would claim a check that nobody can make here."
         ),
     ),
     MeasurementSource(

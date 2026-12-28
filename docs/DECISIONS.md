@@ -25888,3 +25888,34 @@ The maintainer's ILEC real-data trial against `mgcv` also ran on this engine onl
 **`mgcv` before 1.9-2 is a different reference where the age by duration grid has gaps.** With issue ages 20 to 70 only, for example, `ti(age, duration)` is linearly dependent on its main effects. `mgcv` 1.9-1's `gam` drops such columns; since 1.9-2 `gam.side` takes the penalties into account (`with.pen=TRUE` by default) and keeps them, as `hgam` does. On one made-up block 1.9-1 differs from `hgam` by 0.50 standard errors, and with that newer default switched on the two agree to 7.7e-11. The table above is not affected, because 1.9-1 dropped no column on those cells. The outer search also changed by 1.9-4 (its fits restart from the initial values), so `T3a_mid`, `S2_mid` and `S3_mid` were refitted in 1.9-1 with 1.9-4's `newton` and that default: `mgcv`'s fits move by at most 4e-13 standard errors. October's reference was 1.9.4. The report prints both coefficient counts when they differ. (An earlier draft of this record called this a defect in `hgam`. It is not one.)
 
 **Not decided here:** whether new ILEC results are committed. `DATA_LICENSING.md` §5b and §5d make that the maintainer's decision, and its 2026-11-06 trigger has passed.
+
+---
+
+## ADR-271: the penalized MI model and its `mgcv` check are deleted (PROPOSED)
+
+**Status:** PROPOSED 2026-12-28. The deletion has the maintainer's written go, which `PLAN_gam_dashboard_stabilise_retire.md` asks for: on 2026-12-28, asked whether to delete `PenalizedTensorMIModel` as one of three pieces of work, they answered "Start all three". The go covers this model only. The two choices below that were not in that question are decisions 3 and 4. No pricing path touched. No new comparison with `mgcv` was made here (ADR-193).
+
+**Context.** ADR-269 kept `PenalizedTensorMIModel` (ADR-185 to ADR-190) because its removal needed that go. Nothing in the CLI, API, dashboard, services or `analytics/__init__.py` used it: its only importers were its own `mgcv` check and tests. It was the reason for the last R job in this repository's CI.
+
+**Decision.**
+1. Deleted, 21 files and 10,982 lines: `analytics/experience_gam_penalized.py` and `experience_mgcv_conformance.py` (2,599); their two test files (2,488); `export_mgcv_case.py`, `compare_mgcv_conformance.py`, `mgcv_conformance.R` and `ks_formula_probe.R` (860); `mgcv-conformance.yml` (360); `data/mgcv_exchange/` (4,675). **The last commit on `main` that holds them is `6e6660b`.**
+2. `ExperienceGAM`, `TensorMIModel`, `BayesianTensorMIModel` and `HierarchicalMIModel` are not touched. `experience_gam.py` is byte-identical: every helper the deleted model borrowed from it is also used there, and a change, even to the two docstring lines that still name the penalized fit, would invalidate the stamps of three measurement documents, two of which need the licensed experience data to restore.
+3. The measurement of `TensorMIModel`'s own band is kept. It lived in the deleted model's test file (ADR-187), and the CLI and the dashboard's legacy section show that band. It is now `tests/test_analytics/test_experience_mi_band_coverage.py`, with the same truths, seeds and bounds.
+4. `MEASUREMENT_unconditional_coverage.md` stays as a frozen record without a stamp. ADR-269 had named the penalized fitter as its producer. With the fitter gone nothing here can be checked against the document, so it names itself in `measurement_provenance.py`. This is the treatment ADR-269 gave the ILEC trial document, except that no raw output was ever committed for this one.
+5. The ILEC trial's test (ADR-270) finds out for itself whether R has `mgcv` and `jsonlite`; it used a helper from the deleted check.
+
+**What happens to the comparisons with `mgcv`.** The check sent this model's own design and penalties to `mgcv` through `paraPen`, for a Poisson count with an offset. Read from `hgam`'s tests at `26d8b5f`, not re-run here:
+
+| compared here | in `hgam` |
+|---|---|
+| linear predictor at fixed smoothing parameters (level 1) | yes, to 1e-8, `test_gam_rho_derivatives.py` |
+| edf (level 3, here to 1e-6 at fixed smoothing parameters) | yes, but to 0.05 or 1% at the estimated ones, in the REML fixtures |
+| the REML search (level 2) | the linear predictor, edf and standard errors it leads to are held to `mgcv`; the smoothing parameters themselves are not gated |
+| conditional covariance (level 4) | yes, `test_gam_rho_derivatives.py` |
+| unconditional covariance (level 4, where this model **disagreed** with `mgcv`) | yes, element by element, `test_gam_vc.py`, `test_gam_rho_derivatives.py` |
+| the search with `gamma = 1.4` (level 5) | **no.** `hgam`'s `gam` has no `gamma` argument |
+| a tensor of two P-spline margins, or any penalty the caller supplies (`paraPen`) | **no.** `hgam` has `ps` for one variable, and `te`, `ti` and `t2` on `cr` margins |
+
+So two comparisons are lost, both of things that `hgam` does not offer and nothing here used. The probe of ADR-190 (`mgcv`'s `Vc` is not `Vb + J V_rho J'`) is not repeated anywhere; its result stays in that ADR.
+
+**Tests lost.** The two deleted files held the only tests of the deleted code. The other statements in them about code that stays were that the band layer gives a multi-year window equal to its annual steps (`test_experience_diligence.py` holds that) and that the band widens with the square root of the covariance (moved to the new file).

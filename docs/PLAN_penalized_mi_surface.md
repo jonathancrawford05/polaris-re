@@ -1,5 +1,9 @@
 # Plan: a penalized tensor MI surface (P-splines with REML-selected λ)
 
+> **CLOSED 2026-12-28 (ADR-271): the model this plan built is deleted** on the maintainer's word, with its
+> `mgcv` check. Slices 6 and 7 will not be done here. The level-4 item that the note below keeps open closes
+> with the code: `hgam` compares its own unconditional covariance with `mgcv`.
+
 > ## SUPERSEDED for slices 6-7 — read `docs/PLAN_mgcv_parity_engine.md` first
 >
 > **Slices 1-5 are done and merged** (PR #192 + #193): `tr(F)` is **verified** against
