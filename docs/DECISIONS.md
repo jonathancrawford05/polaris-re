@@ -25844,3 +25844,45 @@ The maintainer's ILEC real-data trial against `mgcv` also ran on this engine onl
 **The unconditional-coverage study** (`MEASUREMENT_unconditional_coverage.md`) is frozen: two of its bands came from the deleted `gam_uncertainty_mi.py`. It was re-run on `e0167e5` first, and reproduced the committed document line for line.
 
 **Licensing.** Two of the deleted modules (`gam/bam_fitd.py`, `gam/bam_binning_conformance.py`) described themselves as ports of `mgcv`'s source, which is GPL (>= 2). `THIRD_PARTY_NOTICES.md` now says that they were here, are out of the tree and of anything built from it, and remain in the git history. ADR-268's position on the Docker image is unchanged.
+
+---
+
+## ADR-270: the ILEC trial runs on `hgam` (PROPOSED)
+
+**Status:** PROPOSED 2026-12-28. Builds on ADR-269, which deleted the engine and the script of the October trial (ADR-259). No pricing path touched.
+
+**Context.** The October trial (`MEASUREMENT_gam_real_data_trial_ilec.md`) compared the deleted engine with `mgcv` on real SOA ILEC 2012-19 cells: 15 cells fitted on both sides, and `S2_mid`, `S3_mid` and `T3b_mid` missed a gate. It says nothing about `hgam`. The maintainer has since run `hgam` 0.2.0's discrete `bam` on ILEC up to 30 million rows, with every key result inside its gate (`hgam`'s `docs/findings/0003-large-frame.md`), so `bam` is covered. No run of `hgam`'s `gam` (REML) on ILEC is recorded.
+
+**Decision.**
+1. `scripts/gam_ilec_trial.py` and `.R` repeat the trial with `hgam` through `polaris_re.gam`, on October's formulas, cells and gates. The default is the three cells that missed and `T1_mid` as a control. `full` and `S1` are left out: `mgcv` ran out of memory on six `full` cells, and `S1`'s binomial response cannot hold cells with more deaths than exposure.
+2. After its own fit, `mgcv` evaluates the model once more at `hgam`'s smoothing parameters. October could not tell a difference in the model from a difference in where the search stopped. This can. `mgcv` reads `hgam`'s output there, so those columns are declared `ECHO` and are not parity evidence (ADR-193).
+3. The output contract of `PLAN_gam_real_data_readiness.md` §3 stays: sizes, timings, convergence flags and differences, checked against a fixed schema before anything is written. Per-row values stay in a work folder that must be outside the repository.
+4. `mgcv` runs in the machine's own R, not in an emulated container. A result is therefore tier L-native (ADR-260 amendment 3), not the pinned image.
+5. The adapter's `gam` passes on `hgam`'s diagnostic switch `allow_unverified_select`. `T3b` is refused without it. Nothing else in the repository uses it.
+
+**What made-up data shows** (tier 1: R 4.3.3, `mgcv` 1.9.1, `hgam` 0.5.0; 60,797 cells at most, `write_ilec_like(ages=range(20, 96), bands=5, share=0.5)` in `tests/test_gam/_ilec_like.py`; Poisson counts from an invented rate, so not a claim about ILEC). Largest differences from `mgcv`, with the deleted engine (`e0167e5`) on the same cells:
+
+| cell | engine | eta (gate 2e-2) | eta / se (0.1) | se, relative (2e-2) | missed | eta / se at `hgam`'s smoothing parameters |
+|---|---|---|---|---|---|---|
+| `T1_mid` | deleted | 2.4e-5 | 3.4e-4 | 1.1e-4 | | |
+| | `hgam` | 1.5e-9 | 1.1e-8 | 4.6e-9 | | 2.1e-12 |
+| `T2_mid` | deleted | 6.5e-4 | 4.6e-3 | 2.7e-3 | | |
+| | `hgam` | 1.7e-10 | 1.4e-9 | 4.4e-10 | | 1.4e-11 |
+| `T3a_mid` | deleted | 5.2e-3 | 3.0e-2 | 1.7e-2 | | |
+| | `hgam` | 2.1e-5 | 1.4e-4 | 1.2e-4 | | 3.2e-10 |
+| `T3b_mid` | deleted | 6.9e-3 | 9.3e-2 | 2.3e-2 | se | |
+| | `hgam` | 2.1e-4 | 3.2e-3 | 8.8e-4 | | 6.5e-10 |
+| `T3c_mid` | deleted | 7.5e-4 | 4.4e-3 | 2.0e-3 | | |
+| | `hgam` | 5.9e-12 | 2.6e-11 | 3.3e-12 | | 2.3e-11 |
+| `S2_mid` | deleted | 3.3e-2 | 2.2e-1 | 5.4e-2 | eta, eta / se, se | |
+| | `hgam` | 9.3e-3 | 1.0e-1 | 3.5e-2 | eta / se, se | 1.6e-11 |
+| `S3_mid` | deleted | 4.0e-3 | 2.2e-2 | 1.2e-2 | | |
+| | `hgam` | 5.5e-5 | 3.6e-4 | 3.2e-4 | | 1.2e-10 |
+
+- The deleted engine misses `S2_mid` and `T3b_mid` here as it did on ILEC, so these cells are a fair rehearsal. `hgam` passes `T3b_mid`.
+- On `T1`, `T2` and `T3c` `hgam` follows `mgcv`'s search to rounding. On `T3b` it stops slightly short, well inside every gate.
+- `T3a`, `S2` and `S3` hold a redundant column (the age smooth beside one age smooth per smoker level), and there `hgam`'s search stops short of `mgcv`'s optimum. On `S2_mid` that is enough to miss two gates. The model is the same (last column), and with `control={"newton": {"conv.tol": 1e-9}}` `hgam` comes within 2.5e-3 standard errors of `mgcv`. **So `S2_mid` may well miss again on real data**, and the same-parameters row will say whether this is why.
+
+**A defect found in `hgam` 0.5.0, not fixed here.** Where the age by duration grid has gaps, for example a block with issue ages 20 to 70 only, `ti(age, duration)` is linearly dependent on its main effects. `mgcv`'s `gam` drops those columns (`gam.side`); `hgam`'s `gam` keeps them and does not warn. On one such made-up block the fits differ by 1.3 standard errors and 1.7 edf. Discrete `bam` is not affected: `mgcv` does not drop them there, and the two agree to 1.5e-9. October's cells are not affected either: both sides had the same number of coefficients in every formula with a full-rank design. The report prints both counts when they differ.
+
+**Not decided here:** whether new ILEC results are committed. `DATA_LICENSING.md` §5b and §5d make that the maintainer's decision, and its 2026-11-06 trigger has passed.

@@ -221,6 +221,7 @@ def gam(
     select: bool = False,
     method: Literal["REML", "fREML"] = "REML",
     discrete: bool = False,
+    allow_unverified_select: bool = False,
 ) -> GamFit:
     """Fit ``formula`` on a Polars frame with ``hgam``.
 
@@ -233,6 +234,10 @@ def gam(
         select: ``mgcv``'s ``select=TRUE``.
         method, discrete: ``"REML"`` with ``False`` is ``mgcv``'s ``gam``; ``"fREML"`` with
             ``True`` is its ``bam(discrete=TRUE)``. No other pair is supported.
+        allow_unverified_select: ``hgam``'s diagnostic switch. It fits ``select=True`` with a
+            factor-``by`` smooth beside another smooth of the same covariate, which ``hgam``
+            refuses because such a fit can miss ``mgcv``'s. For measuring that, as
+            ``scripts/gam_ilec_trial.py`` does, and not for results.
 
     Raises:
         PolarisValidationError: ``hgam`` refused the formula, the data or an option, by name.
@@ -250,6 +255,7 @@ def gam(
             select=select,
             method=method,
             discrete=discrete,
+            allow_unverified_select=allow_unverified_select,
         )
     except HgamError:
         raise

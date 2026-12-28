@@ -3,7 +3,8 @@
 > **2026-12-26 (ADR-269): the engine this file is about is no longer in this repository.** It moved to
 > [`hgam`](https://github.com/jonathancrawford05/hgam), and its modules, scripts and `mgcv` comparisons
 > here were deleted (last on main at `e0167e5`). The commands below no longer run here; kept as the record of how
-> `MEASUREMENT_gam_real_data_trial_ilec.md` was produced.
+> `MEASUREMENT_gam_real_data_trial_ilec.md` was produced. To run the trial on `hgam`, use
+> `RUNBOOK_gam_ilec_trial.md`.
 
 **For:** the maintainer (or Claude Cowork acting for them) on the reference MacBook. **Output:** ONE JSON
 file of derived scalars. **Plan:** `PLAN_gam_real_data_readiness.md` §3; **ADR-259**.
