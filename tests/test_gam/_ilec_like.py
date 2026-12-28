@@ -16,7 +16,7 @@ def write_ilec_like(
     share: float = 1.0,
 ) -> Path:
     """Every attained age by policy year 1 to 30, so that ``ti(age, duration)`` is full rank beside
-    its main effects. With gaps in that grid ``mgcv`` drops columns ``hgam`` keeps (ADR-270)."""
+    its main effects. With gaps, ``mgcv`` before 1.9-2 drops columns ``hgam`` keeps (ADR-270)."""
     rng = np.random.default_rng(seed)
     grid = np.meshgrid(
         np.array(ages), np.arange(1, 31), np.array(years), [0, 1], [0, 1, 2], np.arange(bands)

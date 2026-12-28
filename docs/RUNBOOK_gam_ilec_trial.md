@@ -10,7 +10,7 @@ timings, convergence flags and differences, and the script refuses to write anyt
 
 ## Before you start
 
-- R with `mgcv` and `jsonlite`. October used `mgcv` 1.9.4 on R 4.6.1:
+- R with `mgcv` 1.9.2 or later and `jsonlite`. October used `mgcv` 1.9.4 on R 4.6.1:
   `Rscript -e 'packageVersion("mgcv"); packageVersion("jsonlite")'`
 - `uv sync --all-extras`, which installs `hgam`.
 - Mains power and few other apps: `mgcv` held up to 12 GB on these cells in October.
@@ -52,10 +52,10 @@ S2_mid     hgam        ...
   - Tiny here with a miss above: both fit the same model, and each search stopped at a different point on
     a flat stretch of the REML score. A positive score difference means `mgcv`'s point is the better one.
     `S2_mid` does this on made-up data, so expect it to miss again.
-  - Not tiny: the two fit different models, which is a defect to report to `hgam`.
+  - Not tiny: the two fit different models. Check `mgcv`'s version, then report it to `hgam`.
 - **coefficients:** printed only when the two designs differ in width. One fewer in `hgam` is expected for
-  `S2`, `S3` and `T3a`, where `hgam` drops a redundant column. More in `hgam` means `mgcv` dropped columns
-  of `ti()` because the age by duration grid has gaps, and `hgam` 0.5.0 does not (ADR-270).
+  `S2`, `S3` and `T3a`, where `hgam` drops a redundant column. More in `hgam` points to an `mgcv` older than
+  1.9.2, which drops `ti()` columns where the age by duration grid has gaps (ADR-270).
 - **NOT October's data:** the cell count differs, so the October row is not comparable.
 
 Agreement on `eta`, `se`, `edf` and the smoothing parameters is parity evidence. The `same sp` row is not
