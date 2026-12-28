@@ -75,12 +75,12 @@ Built: `render_gam_section(cells, basis)` (amount basis: `death_amount`, `log_am
 
 **S3 maintainer answers (2026-11-10, PR #286 conversation).** (1) k-check: YES, registered as S4. (2) Dispersion: option C first, registered as S5 (report-only). (3) Core variables: age, duration, sex, smoker + calendar year and face band, not more granular. (4) Default `ti` margins: NOT changed now; the real fix is custom knot placement plus duplicated age/duration columns so `ti` knots differ from the `s()` knots (FUTURE in the plan). Cowork ILEC run sheet: written when S4/S5 are merged, so one run covers the amount basis, `ti` margins and both diagnostics; derived scalars only. Next session: R1 (docs only), per the plan order.
 
-## 2026-12-28 - R1 DONE as a review (ADR-272, PROPOSED; docs only)
-Read at `6e6660b`. A row is one place outside the models that builds one or uses something from `experience_gam.py`, plus the parts nothing calls. `PenalizedTensorMIModel` and its conformance files are left out (ADR-271). Proposals are the maintainer's to decide; the questions are in ADR-272.
+## 2026-12-28 - R1 DONE (ADR-272, ACCEPTED; docs only)
+Read at `6e6660b`. A row is one place outside the models that builds one or uses something from `experience_gam.py`, plus the parts nothing calls. `PenalizedTensorMIModel` and its conformance files are left out (ADR-271). The maintainer accepted every row and all five recommendations of ADR-272 on 2026-12-28 ("Accept all five").
 
 **Counts: 6 migrate, 4 keep, 5 retire.** "Pricing-adjacent" means it writes a scale that `experience save` can store and `price --improvement-version` can then use. No row runs a fit inside a priced run.
 
-| row | caller | uses | proposal | pricing-adjacent | pinned by |
+| row | caller | uses | decision | pricing-adjacent | pinned by |
 |---|---|---|---|---|---|
 | C1 | `polaris experience improvement` (`cli.py:4259`) | `TensorMIModel` | migrate | **yes** | `test_cli_experience.py` (flat MI recovered to 1e-9, long grid, ultimate rate) |
 | C2 | the same with `--bayesian`, `--project-horizon` (`cli.py:4244`) | `BayesianTensorMIModel` | migrate | **yes** | `test_cli_experience.py` (surface, projected grid), `test_experience_mi_custom_scale.py` |
@@ -113,4 +113,4 @@ Read at `6e6660b`. A row is one place outside the models that builds one or uses
 
 **C5 may miss its tolerance.** The deck asks for 1e-6 on a noiseless truth. The flat case is a straight line in year, which the penalties leave alone. The age-declining case is not exactly a straight line in age on the log scale: at the penalties' straight-line limit the improvement rate would be off by about 1e-5 at the deck's ages (arithmetic, not a fit). R2-b measures it. If it misses, change the deck's truth to one the model holds exactly; do not widen the tolerance to fit the result.
 
-**Next:** the maintainer's answers to ADR-272's five questions, then the written go for R2. S4 and S5 are registered and not started. S4 bears on C1: it is the check that would flag the sharp-truth misses of ADR-267, which the saturation flag does not see.
+**Next:** the maintainer's written go for R2; the first step is R2-a in ADR-272. S4 and S5 are registered and not started. S4 bears on C1: it is the check that would flag the sharp-truth misses of ADR-267, which the saturation flag does not see.
