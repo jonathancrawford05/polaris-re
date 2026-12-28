@@ -25888,3 +25888,47 @@ The maintainer's ILEC real-data trial against `mgcv` also ran on this engine onl
 **`mgcv` before 1.9-2 is a different reference where the age by duration grid has gaps.** With issue ages 20 to 70 only, for example, `ti(age, duration)` is linearly dependent on its main effects. `mgcv` 1.9-1's `gam` drops such columns; since 1.9-2 `gam.side` takes the penalties into account (`with.pen=TRUE` by default) and keeps them, as `hgam` does. On one made-up block 1.9-1 differs from `hgam` by 0.50 standard errors, and with that newer default switched on the two agree to 7.7e-11. The table above is not affected, because 1.9-1 dropped no column on those cells. The outer search also changed by 1.9-4 (its fits restart from the initial values), so `T3a_mid`, `S2_mid` and `S3_mid` were refitted in 1.9-1 with 1.9-4's `newton` and that default: `mgcv`'s fits move by at most 4e-13 standard errors. October's reference was 1.9.4. The report prints both coefficient counts when they differ. (An earlier draft of this record called this a defect in `hgam`. It is not one.)
 
 **Not decided here:** whether new ILEC results are committed. `DATA_LICENSING.md` §5b and §5d make that the maintainer's decision, and its 2026-11-06 trigger has passed.
+
+---
+
+## ADR-272: Slice R1, what happens to each caller of the older experience-GAM models (PROPOSED)
+
+**Status:** PROPOSED 2026-12-28. Docs only; no code changed. Every row is the maintainer's to decide. R2 (moving callers) and R3 (deprecating) each still need the maintainer's written go, and removal is a further decision (`PLAN_gam_dashboard_stabilise_retire.md` §3).
+
+**Context.** R1 asks which callers of `ExperienceGAM`, `TensorMIModel`, `BayesianTensorMIModel` and `HierarchicalMIModel` move to `hgam`, stay, or go. The table with file, line, tests and evidence is in `CONTINUATION_gam_dashboard.md` (2026-12-28, rows C1-C15), read at `6e6660b`. `PenalizedTensorMIModel` is out of scope here (ADR-271).
+
+**Findings.**
+1. **No fit runs on the pricing path.** `pipeline.py` and `services/pricing.py` load a stored `ImprovementScale.CUSTOM` grid by version id (`load_improvement_version`) and never construct a model. No golden selects a version. So moving a fit to `hgam` changes no existing priced result: a new number reaches pricing only when someone fits, saves and selects a new version.
+2. **No old number can be reproduced.** The older frequentist models are unpenalised splines with fixed degrees of freedom. `hgam` 0.5.0 refuses `fx=` and `sp=` (`hgam/frontend/formula.py`), so every migrated fit is a penalised REML fit and its numbers move. By how much is not measured here.
+3. **The shipped projection does not need a Bayesian fitter.** `BayesianMISurfaceResult.project_improvement` reads two things from the fit, the last fitted annual step per age and its standard error, then applies a fixed taper to the long-term rate. `ImprovementSurface.mi` and `.mi_se` hold both for an `hgam` fit, and `hgam`'s `Vp` is already a Bayesian posterior covariance. `hgam` has no projection function, but this one can be lifted out of the model. It is **not** the feature noted on 2026-11-07 (PRODUCT_DIRECTION), a forward projection with a prior on the calendar trend: no shipped model has that, and it still needs its own plan.
+4. **`hgam` would become a requirement of three commands.** `experience fit`, `experience improvement` and `benchmark` (whose default pack is `full`) need the `[ml]` extra today; `--bayesian` needs no extra at all. After R2 they need `[hgam]`, which is GPL-2.0-or-later (ADR-268). ADR-268's position on distribution does not change, but it was written for one dashboard section.
+
+**Proposed decision per row.**
+
+| group | rows | proposal |
+|---|---|---|
+| migrate to `hgam` (6) | C1 `experience improvement`; C2 the same with `--bayesian`; C3 `experience fit`; C4 dashboard projection fan; C5 recovery deck behind `benchmark`; C6 diligence harness | C1 and C2 are pricing-adjacent: they write the scale that `experience save` stores. C5 follows C1, because the deck should test the model that is shipped. C6 goes last, because its committed findings need the maintainer's licensed data to re-run |
+| keep (4) | C7 `attach_base_rate` in the CLI; C8 loader constants; C9 `viz` plots; C10 the ILEC trial's constant | none of them fits anything. They only live in `experience_gam.py`, so they move to a module that is not deprecated |
+| retire (5) | C11 dashboard legacy effects panel; C12 dashboard legacy surface; C13 `experience_oracle.py`; C14 `HierarchicalMIModel`; C15 `export_to_mortality_csv` | C11 and C12 repeat what the HGAM section shows. C13 checks the unpenalised fit that goes away. C14 and C15 have no caller outside their own tests |
+
+**What a migration must carry over**, because `hgam` and the adapter do not do it: the static-base guard (`_assert_static_base`; the dashboard's HGAM section does not run it either); the refusal of cells with no expected deaths; an error for a fit that did not converge (`hgam` only warns); a contiguous integer age grid with no masked cells (`improvement_surface` defaults to the ages present, and a CUSTOM scale refuses gaps); and factor columns passed as text or `Enum`. The last one fails silently: the older models treat every candidate factor as categorical, while `hgam` fits an integer column such as `band` as one straight-line slope. (Text levels with characters outside `[A-Za-z0-9_]` are refused by name unless an `Enum` declares their order.)
+
+**Proposed order.** Each is one pull request, and each needs R2's or R3's written go.
+1. *R2-a, no behaviour change.* Move the plumbing (C7-C10: cell contract, `attach_base_rate`, `aggregate_seriatim`, `MISurface`, `MIProjection`, the guard) to its own module, re-exported from the old one.
+2. *R2-b, measurement only.* A Polaris function that fits the improvement model through the adapter and returns an `MISurface`, run beside `TensorMIModel` on synthetic data: flat, age-declining, and the sharp truth of ADR-267 on which the default `hgam` formula missed 6 of 26 fits without a flag. Bounds are written before the first run. This decides the default `k` before any default changes.
+3. *R2-c.* C3, `experience fit`: the first command to move, and not pricing-adjacent.
+4. *R2-d.* C1 and C5 together, with the older fit still selectable until R3.
+5. *R2-e.* C2 and C4: the projection lifted onto an `MISurface`. C11 and C12 go in the same change, since the fan is the only thing the legacy expander has that the HGAM section lacks a version of.
+6. *R2-f.* C6, with the HMD and ILEC reports re-run by the maintainer.
+7. *R3.* `DeprecationWarning` on the four models and on C13-C15, with the replacement named, and the QUICKSTART examples. Removal is separate.
+
+**Cost to plan for.** Editing `experience_gam.py` trips the measurement-stamp gate, a blocking step of the CI lint job, on every document whose producer imports it: the HMD, ILEC and ramp measurements, and the MacBook portfolio timing (through `analytics/__init__.py`). Each such pull request has to re-stamp them. R2-a exists partly so that this happens once, not in every step.
+
+**Questions for the maintainer.**
+1. May `experience fit`, `experience improvement` and `benchmark` require the `hgam` extra? *Recommended:* yes, with the install message the dashboard uses, and the older fit kept until R3's removal decision.
+2. Move the shipped projection onto the `hgam` surface now, or leave it on the older model until the forward-prior plan exists? *Recommended:* move it. Waiting keeps `BayesianTensorMIModel` alive for a formula that does not depend on it.
+3. Remove the dashboard's legacy expander in R2-e? *Recommended:* yes. Two things go: age and year slices with bands, and the confidence-level slider. `plot_mi_surface` can draw the slices from an `hgam` surface if they are missed.
+4. Deprecate `HierarchicalMIModel` with no replacement command? *Recommended:* yes. The model can be written in `hgam` as `s(segment, bs="re") + s(segment, by=year, bs="re")`; its credibility table would have to be rebuilt.
+5. Move the diligence harness and re-run its reports? *Recommended:* yes, last. The current findings stay as a record of the older model. Whether new ILEC results are committed is still open (`DATA_LICENSING.md` §5b, §5d).
+
+**Limits.** `hgam`'s coverage was read from the source of the 0.5.0 release and from the adapter, not established by fitting. Nothing here compares the two models' numbers.
