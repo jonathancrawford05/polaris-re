@@ -240,6 +240,14 @@ def test_unconditional_errors_work_for_bam_and_are_refused_for_a_gam_with_fs() -
         fs.vcov(unconditional=True)
 
 
+def test_a_by_smooth_beside_a_bare_one_needs_the_diagnostic_switch_under_select() -> None:
+    formula = 'y ~ f + s(x, bs="cr", k=6) + s(x, bs="cr", k=6, by=f)'
+    with pytest.raises(PolarisValidationError, match="select=True with a factor-by smooth"):
+        gam(formula, _frame(), "gaussian", select=True)
+    fit = gam(formula, _frame(), "gaussian", select=True, allow_unverified_select=True)
+    assert fit.model.select and np.isfinite(fit.eta).all()
+
+
 def test_the_package_names_are_the_adapters() -> None:
     for name in ("GamFit", "GamSummary", "ParsedFormula", "SmoothSummary", "gam", "parse_formula"):
         assert getattr(polaris_re.gam, name) is getattr(hgam_adapter, name)
