@@ -4188,3 +4188,7 @@ Provenance: INDEPENDENT comparison (Polaris two-start fit vs `mgcv` `quasipoisso
 
 ## Addendum 2026-12-29 — `hgam` 0.5.1 (ADR-270 amendment 1)
 - **2nd-order (NICE-TO-HAVE):** `cost_model.estimate_n_coef` counts one coefficient too many on very sparse grids where `hgam` 0.5.1, like `mgcv` 1.9.4, deletes a `ti()` column. It only feeds the estimate of run time and memory. Source: PR #292 review.
+
+## Addendum 2026-12-29 — the improvement model on `hgam` (ADR-273)
+- **1st-order (promoted, inside R2):** `ExperienceGAM.all_effects`, and so `polaris experience fit`, can choose a different reference level from run to run when factor levels have equal cell counts (one age effect moved between 0.935 and 0.952 on made-up data). Slice R2-c gives the replacement a fixed rule. Source: PR #294.
+- **2nd-order (NICE-TO-HAVE):** measure `fit_improvement` on what ADR-273 leaves out: the amount basis, real overdispersion, ages 0 to 120, a truth that is sharp in age and year together, and real data. Slice R2-f's re-runs by the maintainer cover part of the last. Source: ADR-273 "Limits".
