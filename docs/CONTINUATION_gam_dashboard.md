@@ -123,7 +123,7 @@ The maintainer gave the written go for R2-a to R2-f ("Yes", quoted with its ques
 | R2-a | C7-C10 to `analytics/experience_contract.py`, no behaviour change | merged 2026-12-29 (PR #293) |
 | R2-b | `hgam` improvement model beside `TensorMIModel` on synthetic data; decides the default `k` | merged 2026-12-29 (PR #294, ADR-273 ACCEPTED) |
 | R2-c | C3 `experience fit` | merged 2026-12-29 (PR #295, ADR-274 ACCEPTED) |
-| R2-d | C1 and C5 | implemented (ADR-275 ACCEPTED, its amendment 1 PROPOSED), on hold (PR #296) |
+| R2-d | C1 and C5 | implemented (ADR-275 and its amendment 1 ACCEPTED), awaiting merge (PR #296) |
 | R2-e | C2, C4; C11 and C12 go | next, after R2-d merges |
 | R2-f | C6, reports re-run by the maintainer | last |
 

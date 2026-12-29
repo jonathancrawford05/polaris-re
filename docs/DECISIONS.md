@@ -26062,7 +26062,7 @@ R2-a moves C7-C10 to `analytics/experience_contract.py`: the cell columns and me
 
 ## ADR-274: Slice R2-c, `polaris experience fit` fits with `hgam` (ACCEPTED)
 
-**Status:** ACCEPTED 2026-12-29 (proposed the same day). Asked in the working conversation whether they accept this ADR, with its sizes, its measured errors, `--model legacy` and the refused `--age-df` and `--duration-df` named, the maintainer answered "Accept ADR-274". No pricing path is touched: this command only reports A/E effects.
+**Status:** ACCEPTED 2026-12-29 (proposed the same day). Asked in the working conversation whether they accept this ADR, with its sizes, its measured errors, `--model legacy` and the refused `--age-df` and `--duration-df` named, the maintainer answered "Accept ADR-274". ADR-275, amendment 1, later changed how the fit treats counts that vary more than Poisson. No pricing path is touched: this command only reports A/E effects.
 
 **Pre-registration of the duration size (committed before the first run; `scripts/gam_effect_sizes.py`).** The maintainer chose the age size in ADR-273. No measurement covers the duration spline, because improvement does not depend on it, and here it is one of the two things the command reports.
 - *Data:* made-up, ages 40 to 70 by durations 1 to 20, a known `log(A/E)`: a line or a hump in age, and none or one that wears off over the first years of duration, with even exposure and exposure that thins with age and duration. 8 cases, 100 Poisson draws each.
@@ -26160,7 +26160,7 @@ R2-a moves C7-C10 to `analytics/experience_contract.py`: the cell columns and me
 
 ## ADR-275: Slice R2-d, `polaris experience improvement` and the recovery deck fit with `hgam` (ACCEPTED)
 
-**Status:** ACCEPTED 2026-12-29 (proposed the same day). Asked in the working conversation whether they accept this ADR and the changed recovery-deck test in PR #296 (the new truth and the three expected values in `test_agevarying_target_shape`, at the same tolerance), the maintainer answered "Accept both". That was before amendment 1 below, which it does not cover. No priced result changes: pricing reads a stored scale by version id and never fits (ADR-272, finding 1). A new number reaches pricing only when someone fits, saves and selects a new version.
+**Status:** ACCEPTED 2026-12-29 (proposed the same day). Asked in the working conversation whether they accept this ADR and the changed recovery-deck test in PR #296 (the new truth and the three expected values in `test_agevarying_target_shape`, at the same tolerance), the maintainer answered "Accept both". That was before amendment 1 below, which they accepted separately the same day. No priced result changes: pricing reads a stored scale by version id and never fits (ADR-272, finding 1). A new number reaches pricing only when someone fits, saves and selects a new version.
 
 **Decision.**
 1. `polaris experience improvement` fits with `fit_improvement` (`analytics/experience_hgam.py`), at the sizes the maintainer chose in ADR-273. The surface, the emitted CUSTOM scale and the files keep their format. The summary's "Backend" row names the model that ran: `hgam`, `legacy` or `bayesian`.
@@ -26176,7 +26176,7 @@ R2-a moves C7-C10 to `analytics/experience_contract.py`: the cell columns and me
 
 **Not measured:** the amount basis and real data (ADR-273, "Limits").
 
-**Amendment 1 (PROPOSED, 2026-12-29): the scale is estimated by default.**
+**Amendment 1 (ACCEPTED 2026-12-29, proposed the same day): the scale is estimated by default when counts vary more than Poisson.** Asked in the working conversation whether they accept this default for `experience improvement` and `experience fit`, with its 6 missed bounds named, the maintainer answered "Accept the new default".
 
 *Why.* `fit_improvement` and `fit_effects` treat deaths on the count basis as Poisson, as the older models did, and ADR-273 and ADR-274 measured them on Poisson data only. The committed reports on real data put the variance at 1.2 and 2.3 times the mean (ILEC) and 5.4 and 21.8 times (HMD). The older models then gave the same rates with bands that were too narrow. In `hgam` it also changes the rates: a penalised fit reads the extra variation as signal and smooths too little. A first look, not pre-registered (12 draws of three truths), had the Poisson fit at 1.7 times `TensorMIModel`'s error at a variance of 20 times the mean, and a fit with an estimated scale at 0.15 to 0.24 times.
 
@@ -26284,6 +26284,6 @@ The default misses 6 of its bounds:
 - *With extra variation* it misses one: the 2012 slowdown at 20 times, where the band holds the truth in 82% of points. The Poisson fit's holds 34% to 36% at that level and the older model's 32% to 34%, and their errors are 10 and 6 times as large on improvement.
 - *On Poisson data* it matches the Poisson fit, except for effects on very sparse cells, where its error is 1.3 times as large (26 against 21 percent of A/E; the older model's is 168).
 
-**Recommendation (for the maintainer): make it the default**, for `experience improvement` here and for `experience fit`, which ADR-274 shipped with the Poisson fit. It costs a second fit where the scale is estimated. The 6 misses are small beside what the Poisson fit misses on data like the committed reports'. `overdispersion=False` still fits Poisson.
+**Recommendation, accepted: make it the default**, for `experience improvement` here and for `experience fit`, which ADR-274 shipped with the Poisson fit. It costs a second fit where the scale is estimated. The 6 misses are small beside what the Poisson fit misses on data like the committed reports'. `overdispersion=False` still fits Poisson.
 
 *What it does not cover:* one kind of extra variation, the same at every age. The sizes of ADR-273 were chosen on Poisson data and are not measured again here.
