@@ -25980,3 +25980,19 @@ R2-a moves C7-C10 to `analytics/experience_contract.py`: the cell columns and me
 - Two names lose their underscore, because the migrated callers need them: `CANDIDATE_FACTORS` and `assert_static_base`.
 - **No behaviour changes.** `experience_gam.py` at `7ead834` has 34 top-level definitions. Each is now in exactly one of the two modules, and its syntax tree is identical but for docstrings and those two names. No existing test is changed.
 - **Stamps.** The HMD, ILEC and ramp documents are re-stamped as `asserted` on that ground, not re-run; the ramp document's claims are assertions in `test_experience_gam_ramp_diagnostic.py`, which CI runs. The portfolio timing did not trip. "Cost to plan for" above is wrong about it: the gate follows a producer's own imports, and `portfolio.py` does not reach `analytics/__init__.py`. So R2-b to R2-e trip no stamp unless they edit `experience_gam.py`, the contract, the loaders or the diligence harness.
+
+---
+
+## ADR-273: Slice R2-b, the improvement model on `hgam` and its default spline sizes (PROPOSED)
+
+**Status:** PROPOSED 2026-12-29. The default is the maintainer's decision, to be made before R2-c. No command, dashboard page or default changes here, and no pricing path is touched.
+
+**What is added.** `analytics/experience_hgam.py`: `fit_improvement(cells)` fits the improvement model by REML through the adapter and returns an `MISurface`, as `TensorMIModel` does. It carries over what ADR-272 lists: the static-base guard, the refusal of cells with no expected deaths, an error when the fit has not converged, an age grid without gaps, and factors that are always categorical. Nothing calls it yet.
+
+**Pre-registration (committed before the first run; `scripts/gam_improvement_sizes.py`).** Made-up data with a known improvement, 20 Poisson draws for each of 8 cases, seeds not used by ADR-263 or ADR-267. Ages 40 to 70, years 2005 to 2020, the base rate of those ADRs.
+- *Truths:* flat, declining with age, the sharp step in age of ADR-267, and a slowdown over time in 2012. ADR-272 asked for the first three. The fourth is added because none of the three varies by year, so they could not inform the calendar-year `k`.
+- *Exposure:* even (50,000 a cell, as before) and peaked at age 52, falling to about 2,000 at age 70.
+- *Settings*, smallest first, as `s(age)` / `s(year)` / `ti` margins: A 8 / 5 / (5, 5), the dashboard's default; B 8 / 5 / (8, 5); C 8 / 5 / (12, 7), which ADR-267 found afterwards on its own draws; D 20 / 7 / (12, 7).
+- *Bounds, for each setting in each case:* (1) no fit fails or stops unconverged; (2) at most 1 of 20 fits has an error above 4.5 standard errors anywhere (4.5 is ADR-263's bound); (3) the 95% band holds the truth in at least 90% of cells on average (ADR-263's bound); (4) the RMS error is at most 1.10 times `TensorMIModel`'s on the same draws, since the replacement should not be less accurate than what it replaces.
+- *Rule:* recommend the smallest setting that misses no bound. If every setting misses one, say so and recommend from the pattern of misses, as a judgement and not as a pass.
+- *Not a bound:* the difference from `TensorMIModel`, which is reported because it is how far the shipped numbers would move, and says nothing about which model is right.
