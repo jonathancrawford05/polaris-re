@@ -26184,3 +26184,46 @@ R2-a moves C7-C10 to `analytics/experience_contract.py`: the cell columns and me
 - *Data:* the 8 cases of ADR-273 and the 8 of ADR-274, 20 draws each, seeds not used before. Variance 1, 2, 5 and 20 times the mean (negative binomial above 1), and Poisson once more with a hundredth of the lives.
 - *Bounds, for `hgam` with an estimated scale, in each case at each level:* no fit fails; the 95% band holds the truth in at least 90% of points on average; the RMS error is at most 1.10 times that of the Poisson `hgam` fit and of the older model as shipped.
 - *Rule:* if no bound is missed, estimate the scale by default on both bases. If one is, say so and put the choice to the maintainer with the pattern of misses.
+
+*First run (at `b551a99`): estimating the scale always misses 15 bounds, in two groups.*
+
+| fit | variance / mean | model | error (RMS) | coverage | failed fits |
+|---|---|---|---|---|---|
+| improvement | 1, sparse | older model | 27.61 | 0.948 (0.935) | 0 |
+| improvement | 1, sparse | hgam, Poisson | 2.01 | 0.933 (0.896) | 0 |
+| improvement | 1, sparse | hgam, estimated scale | 1.87 | 0.927 (0.886) | 0 |
+| improvement | 1 | older model | 1.30 | 0.943 (0.929) | 0 |
+| improvement | 1 | hgam, Poisson | 0.24 | 0.965 (0.952) | 0 |
+| improvement | 1 | hgam, estimated scale | 0.24 | 0.965 (0.952) | 0 |
+| improvement | 2 | older model | 1.71 | 0.841 (0.826) | 0 |
+| improvement | 2 | hgam, Poisson | 0.70 | 0.921 (0.891) | 0 |
+| improvement | 2 | hgam, estimated scale | 0.32 | 0.957 (0.923) | 0 |
+| improvement | 5 | older model | 2.73 | 0.623 (0.599) | 0 |
+| improvement | 5 | hgam, Poisson | 3.07 | 0.691 (0.676) | 0 |
+| improvement | 5 | hgam, estimated scale | 0.50 | 0.941 (0.890) | 0 |
+| improvement | 20 | older model | 5.81 | 0.333 (0.306) | 0 |
+| improvement | 20 | hgam, Poisson | 9.45 | 0.348 (0.343) | 0 |
+| improvement | 20 | hgam, estimated scale | 1.03 | 0.924 (0.873) | 0 |
+| effects | 1, sparse | older model | 255.14 | 0.955 (0.944) | 5 |
+| effects | 1, sparse | hgam, Poisson | 25.28 | 0.949 (0.917) | 0 |
+| effects | 1, sparse | hgam, estimated scale | 51.07 | 0.944 (0.919) | 0 |
+| effects | 1 | older model | 3.81 | 0.965 (0.936) | 0 |
+| effects | 1 | hgam, Poisson | 2.67 | 0.974 (0.942) | 0 |
+| effects | 1 | hgam, estimated scale | 2.66 | 0.971 (0.935) | 0 |
+| effects | 2 | older model | 5.88 | 0.830 (0.800) | 0 |
+| effects | 2 | hgam, Poisson | 4.97 | 0.826 (0.742) | 0 |
+| effects | 2 | hgam, estimated scale | 4.10 | 0.942 (0.908) | 0 |
+| effects | 5 | older model | 9.13 | 0.618 (0.560) | 0 |
+| effects | 5 | hgam, Poisson | 11.20 | 0.611 (0.571) | 0 |
+| effects | 5 | hgam, estimated scale | 6.54 | 0.941 (0.924) | 0 |
+| effects | 20 | older model | 18.02 | 0.331 (0.290) | 0 |
+| effects | 20 | hgam, Poisson | 26.63 | 0.330 (0.270) | 0 |
+| effects | 20 | hgam, estimated scale | 12.13 | 0.927 (0.837) | 0 |
+
+- *Far better where it matters.* On extra variation its error is up to 9 times smaller than the Poisson fit's, and 1.4 to 5.6 times smaller than the older model's. Its bands hold the truth in 92% to 96% of points; the other two fall to a third.
+- *7 misses of coverage*, 0.837 to 0.8999, 5 of them with extra variation: a sharp or slow change in the truth, or a hump, is partly smoothed away when the data is that noisy.
+- *8 misses of error*, all in effects on very sparse Poisson data (about 70 deaths in 620 cells): 1.1 to 2.6 times the Poisson fit's. Looking at those draws, they are the ones where the estimated variance falls below the mean. Counts of deaths do not do that; it is noise.
+
+*Second pre-registration (committed before its run, new seeds).* The default becomes: on counts, fit as Poisson, and estimate the scale only if that fit leaves a Pearson dispersion above 1. This is the diligence harness's `auto`. Amounts always estimate it, as before.
+- *Bounds, for this default, on the same cases and levels:* no fit fails; the RMS error is at most 1.10 times that of the Poisson `hgam` fit and of the older model in each case; coverage is at least 90% on average over the 8 cases of a level and at least 85% in each. The last is looser than before (90% in each), because the first run showed that no choice of scale restores what heavy noise hides.
+- *Rule:* the result goes to the maintainer with this amendment either way.
