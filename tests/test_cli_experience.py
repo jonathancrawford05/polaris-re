@@ -10,6 +10,7 @@ All fixtures pin explicit ages/years (ADR-074 guard) — no test reads the wall
 clock; the base year is a literal in the synthetic CSV.
 """
 
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -381,6 +382,53 @@ def test_fit_table_attach_path_builds_q_base(tmp_path: Path) -> None:
     )
     assert result.exit_code == 0, result.output
     assert "A/E" in result.output
+
+
+def test_fit_uses_hgam_and_still_offers_the_older_model(tmp_path: Path) -> None:
+    """Both models recover the factor; the summary names the one that ran."""
+    exp = tmp_path / "exp.csv"
+    _write_factor_experience_csv(exp, female_mult=0.75)
+    for flags, label in (([], "hgam"), (["--model", "legacy", "--age-df", "5"], "legacy")):
+        effects = tmp_path / f"{label}.csv"
+        result = runner.invoke(
+            app, ["experience", "fit", "-e", str(exp), "--effects-out", str(effects), *flags]
+        )
+        assert result.exit_code == 0, result.output
+        assert label in result.output
+        sex = pl.read_csv(effects).filter(pl.col("feature") == "sex")["multiplier"].to_list()
+        np.testing.assert_allclose(sex[0] / sex[1], 0.75, atol=1e-3)
+
+
+@pytest.mark.parametrize(
+    ("flags", "message"),
+    [
+        (["--model", "other"], "--model must be"),
+        (["--age-df", "6"], "belong to --model legacy"),
+        (["--duration-df", "4"], "belong to --model legacy"),
+        (["--model", "legacy", "--age-k", "8"], "belong to --model hgam"),
+    ],
+)
+def test_fit_refuses_a_flag_of_the_other_model(
+    tmp_path: Path, flags: list[str], message: str
+) -> None:
+    exp = tmp_path / "exp.csv"
+    _write_experience_csv(exp)
+    result = runner.invoke(app, ["experience", "fit", "-e", str(exp), *flags])
+    assert result.exit_code == 1
+    assert message in " ".join(result.output.split())
+
+
+def test_fit_without_hgam_says_how_to_install_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    exp = tmp_path / "exp.csv"
+    _write_experience_csv(exp)
+    monkeypatch.delitem(sys.modules, "polaris_re.gam.hgam_adapter", raising=False)
+    monkeypatch.setitem(sys.modules, "hgam", None)
+    result = runner.invoke(app, ["experience", "fit", "-e", str(exp)])
+    assert result.exit_code == 1
+    output = " ".join(result.output.split())
+    assert "[hgam] optional extra" in output and "uv sync" in output
 
 
 def test_fit_error_bad_basis(tmp_path: Path) -> None:

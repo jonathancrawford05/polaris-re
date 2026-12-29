@@ -30,6 +30,7 @@ from typing import TYPE_CHECKING, Annotated, Literal
 import numpy as np
 import typer
 from rich.console import Console
+from rich.markup import escape
 from rich.panel import Panel
 from rich.progress import Progress, SpinnerColumn, TextColumn
 from rich.table import Table
@@ -60,6 +61,7 @@ if TYPE_CHECKING:
         GAMFitResult,
         MISurfaceResult,
     )
+    from polaris_re.analytics.experience_hgam import EffectsFit
     from polaris_re.analytics.scenario import ScenarioAdjustment
     from polaris_re.assumptions.improvement import MortalityImprovement
     from polaris_re.assumptions.lapse import LapseAssumption
@@ -4298,15 +4300,17 @@ def experience_improvement_cmd(
 
 
 def _render_experience_fit(
-    result: "GAMFitResult",
+    result: "GAMFitResult | EffectsFit",
     effects: "pl.DataFrame",
     *,
+    model: str,
     confidence_level: float,
 ) -> None:
     """Render a Rich summary of the fitted GAM and its per-feature effect shapes."""
     summary = Table(title="Experience A/E GAM fit", show_header=False)
     summary.add_column("Field", style="cyan")
     summary.add_column("Value", justify="right")
+    summary.add_row("Model", "hgam (REML)" if model == "hgam" else "legacy (fixed df)")
     summary.add_row("Basis", result.basis)
     summary.add_row("Grouped cells", f"{result.n_cells:,}")
     summary.add_row("Overall A/E", f"{result.overall_ae:.4f}")
@@ -4392,14 +4396,33 @@ def experience_fit_cmd(
         str,
         typer.Option("--basis", help="Experience basis: 'count' (policy) or 'amount' (face)."),
     ] = "count",
+    model: Annotated[
+        str,
+        typer.Option(
+            "--model",
+            help="'hgam' (penalised, REML) or 'legacy' (the older fixed-df spline model).",
+        ),
+    ] = "hgam",
+    age_k: Annotated[
+        int | None,
+        typer.Option(
+            "--age-k", help="hgam: upper limit on the attained-age spline (default 20).", min=3
+        ),
+    ] = None,
+    duration_k: Annotated[
+        int | None,
+        typer.Option(
+            "--duration-k", help="hgam: upper limit on the duration spline (default 10).", min=3
+        ),
+    ] = None,
     age_df: Annotated[
-        int,
-        typer.Option("--age-df", help="Attained-age spline df.", min=3),
-    ] = 6,
+        int | None,
+        typer.Option("--age-df", help="legacy: attained-age spline df (default 6).", min=3),
+    ] = None,
     duration_df: Annotated[
-        int,
-        typer.Option("--duration-df", help="Select-duration spline df.", min=3),
-    ] = 4,
+        int | None,
+        typer.Option("--duration-df", help="legacy: select-duration spline df (default 4).", min=3),
+    ] = None,
     grid_points: Annotated[
         int,
         typer.Option(
@@ -4430,7 +4453,8 @@ def experience_fit_cmd(
 
     Reads grouped experience cells, attaches a static select-and-ultimate base
     (Anchor 1), and fits ``deaths ~ offset(log[exposure·q_base]) + s(attained_age)
-    + s(duration_years) + Σ factors`` (Slice-1 ``ExperienceGAM``). Renders the
+    + s(duration_years) + Σ factors`` by REML with the ``hgam`` package (the
+    ``hgam`` extra; ``--model legacy`` fits the older ``ExperienceGAM``). Renders the
     fitted A/E level, quasi-Poisson dispersion, and each standard feature's
     smooth/categorical contribution to the A/E multiplier surface with a
     confidence band — the diagnostic view an actuary signs off on *before* the
@@ -4444,6 +4468,18 @@ def experience_fit_cmd(
     if basis not in {"count", "amount"}:
         console.print(f"[red]Error:[/red] --basis must be 'count' or 'amount', got {basis!r}.")
         raise typer.Exit(code=1)
+    if model not in {"hgam", "legacy"}:
+        console.print(f"[red]Error:[/red] --model must be 'hgam' or 'legacy', got {model!r}.")
+        raise typer.Exit(code=1)
+    if model == "hgam" and (age_df is not None or duration_df is not None):
+        console.print(
+            "[red]Error:[/red] --age-df and --duration-df belong to --model legacy. With hgam, "
+            "--age-k and --duration-k set upper limits and the fit decides how much to use."
+        )
+        raise typer.Exit(code=1)
+    if model == "legacy" and (age_k is not None or duration_k is not None):
+        console.print("[red]Error:[/red] --age-k and --duration-k belong to --model hgam.")
+        raise typer.Exit(code=1)
 
     from polaris_re.core.exceptions import PolarisComputationError, PolarisValidationError
 
@@ -4452,16 +4488,29 @@ def experience_fit_cmd(
 
     with Progress(SpinnerColumn(), TextColumn("[progress.description]{task.description}")) as prog:
         prog.add_task("Fitting experience A/E GAM...", total=None)
+        result: GAMFitResult | EffectsFit
         try:
-            from polaris_re.analytics.experience_gam import ExperienceGAM
+            if model == "legacy":
+                from polaris_re.analytics.experience_gam import ExperienceGAM
 
-            result = ExperienceGAM(cells, basis=basis, age_df=age_df, duration_df=duration_df).fit()
-        except (PolarisValidationError, PolarisComputationError) as exc:
-            console.print(f"[red]Fit failed:[/red] {exc}")
+                result = ExperienceGAM(
+                    cells, basis=basis, age_df=age_df or 6, duration_df=duration_df or 4
+                ).fit()
+            else:
+                from polaris_re.analytics.experience_hgam import SplineSizes, fit_effects
+
+                default = SplineSizes()
+                sizes = SplineSizes(
+                    age=age_k or default.age, duration=duration_k or default.duration
+                )
+                result = fit_effects(cells, basis=basis, sizes=sizes)
+        except (PolarisValidationError, PolarisComputationError, ImportError) as exc:
+            # Escaped: the install message names the extra in square brackets.
+            console.print(f"[red]Fit failed:[/red] {escape(str(exc))}")
             raise typer.Exit(code=1) from exc
 
     effects = result.all_effects(grid_points=grid_points, confidence_level=confidence_level)
-    _render_experience_fit(result, effects, confidence_level=confidence_level)
+    _render_experience_fit(result, effects, model=model, confidence_level=confidence_level)
 
     if effects_out is not None:
         effects_out.parent.mkdir(parents=True, exist_ok=True)
