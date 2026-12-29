@@ -1,0 +1,209 @@
+"""The improvement model on ``hgam`` (ADR-273): closed-form recovery, and the checks ``hgam`` does
+not make itself. The size measurement on random draws is ``scripts/gam_improvement_sizes.py``."""
+
+import dataclasses
+import subprocess
+import sys
+
+import numpy as np
+import polars as pl
+import pytest
+
+import polaris_re.gam.hgam_adapter as adapter
+from polaris_re.analytics.experience_contract import MISurface
+from polaris_re.analytics.experience_hgam import SplineSizes, fit_improvement
+from polaris_re.core.exceptions import PolarisComputationError, PolarisValidationError
+
+AGES = np.arange(45, 66)
+YEARS = np.arange(2008, 2018)
+SMALL = SplineSizes(age=6, year=4, interaction=(4, 4), duration=4)
+
+
+def _step(age: np.ndarray) -> np.ndarray:
+    """``-log(1 - MI)``: a straight line in age, which no penalty touches, so REML can hold it."""
+    return 0.020 - 0.0004 * (age - 45.0)
+
+
+def _cells(ages: np.ndarray = AGES, years: np.ndarray = YEARS) -> pl.DataFrame:
+    """Expected deaths, without noise, under the improvement ``_step``."""
+    age, year = (g.ravel().astype(np.float64) for g in np.meshgrid(ages, years, indexing="ij"))
+    q_base = 0.004 * np.exp(0.08 * (age - 45.0))
+    lives = np.full(age.size, 5.0e4, dtype=np.float64)
+    deaths = lives * q_base * np.exp(-_step(age) * (year - float(years.min())))
+    return pl.DataFrame(
+        {
+            "attained_age": age.astype(np.int64),
+            "calendar_year": year.astype(np.int64),
+            "central_exposure": lives,
+            "death_count": deaths,
+            "amount_exposed": lives * 1.0e3,
+            "death_amount": deaths * 1.0e3,
+            "q_base": q_base,
+        }
+    )
+
+
+def _with_bands(effect: float = 0.4) -> pl.DataFrame:
+    """Three bands stored as the numbers 1, 2 and 10; only band 2 has a different level."""
+    return pl.concat(
+        [
+            _cells().with_columns(
+                band=pl.lit(b, dtype=pl.Int64),
+                death_count=pl.col("death_count") * (np.exp(effect) if b == 2 else 1.0),
+            )
+            for b in (1, 2, 10)
+        ]
+    )
+
+
+@pytest.mark.parametrize("sizes", [None, SplineSizes(20, 7, (12, 7), 5)])
+def test_recovers_a_known_improvement(sizes: SplineSizes | None) -> None:
+    surface = fit_improvement(_cells(), sizes=sizes).improvement_surface()
+    assert isinstance(surface, MISurface)
+    assert surface.ages.tolist() == AGES.tolist() and surface.years.tolist() == YEARS[1:].tolist()
+    truth = np.repeat(1.0 - np.exp(-_step(AGES.astype(np.float64)))[:, None], 9, axis=1)
+    np.testing.assert_allclose(surface.mi_grid, truth, atol=1e-8)
+    assert np.all((surface.mi_lower < truth) & (truth < surface.mi_upper))
+
+
+def test_without_the_interaction_improvement_is_the_same_at_every_age() -> None:
+    fitted = fit_improvement(_cells(), age_varying=False)
+    assert "ti(" not in fitted.formula
+    mi = fitted.improvement_surface().mi_grid
+    np.testing.assert_allclose(mi, np.broadcast_to(mi[:1], mi.shape), atol=1e-12)
+
+
+def test_a_numeric_factor_is_categorical() -> None:
+    fitted = fit_improvement(_with_bands(), sizes=SMALL)
+    assert fitted.factors == ["band"]
+    assert fitted.fit.factor_levels["band"] == ("1", "2", "10")
+    names = list(fitted.fit.parametric_names)
+    effects = dict(zip(names, fitted.fit.coef_full[: len(names)], strict=True))
+    band = {k: v for k, v in effects.items() if k.startswith("band")}
+    np.testing.assert_allclose(sorted(band.values()), [0.0, 0.4], atol=1e-8)
+
+
+def test_the_age_grid_has_no_gaps_and_makes_a_custom_scale() -> None:
+    cells = _cells().filter(pl.col("attained_age") != 50)
+    surface = fit_improvement(cells, sizes=SMALL).improvement_surface()
+    assert surface.ages.tolist() == AGES.tolist()
+    assert np.all(np.isfinite(surface.mi_grid))
+    q = np.full(AGES.size, 0.01, dtype=np.float64)
+    improved = surface.to_mortality_improvement().apply_improvement(q, AGES.astype(np.int32), 2009)
+    np.testing.assert_allclose(improved, q * (1.0 - surface.mi_grid[:, 0]), rtol=1e-12)
+
+
+def test_sizes_are_capped_by_the_data() -> None:
+    fitted = fit_improvement(_cells(years=np.arange(2010, 2014)))
+    assert 's(calendar_year, bs="cr", k=4)' in fitted.formula
+    assert "k=c(5, 4)" in fitted.formula
+
+
+def test_two_years_are_a_straight_line() -> None:
+    fitted = fit_improvement(_cells(years=np.array([2010, 2011])))
+    assert "+ calendar_year +" in fitted.formula and "ti(" not in fitted.formula
+    surface = fitted.improvement_surface()
+    assert surface.years.tolist() == [2011] and np.all(surface.mi_grid > 0.0)
+
+
+def test_duration_enters_in_years_and_does_not_move_the_surface() -> None:
+    cells = pl.concat(
+        [
+            _cells().with_columns(
+                duration_months=pl.lit(12 * d, dtype=pl.Int64),
+                death_count=pl.col("death_count") * np.exp(0.05 * d),
+            )
+            for d in range(1, 6)
+        ]
+    )
+    fitted = fit_improvement(cells, sizes=SMALL)
+    assert 's(duration_years, bs="cr", k=4)' in fitted.formula
+    truth = 1.0 - np.exp(-_step(AGES.astype(np.float64)))
+    np.testing.assert_allclose(fitted.improvement_surface().mi_grid[:, 0], truth, atol=1e-8)
+
+
+def test_overdispersion_widens_the_band() -> None:
+    rng = np.random.default_rng(5)
+    cells = _cells().with_columns(
+        death_count=pl.col("death_count") * pl.Series(rng.gamma(4.0, 0.25, AGES.size * YEARS.size))
+    )
+    poisson = fit_improvement(cells, sizes=SMALL)
+    scaled = fit_improvement(cells, sizes=SMALL, overdispersion=True)
+    assert not poisson.overdispersion_applied and scaled.overdispersion_applied
+    assert scaled.dispersion > 5.0
+    width = [
+        float(np.mean(f.improvement_surface().mi_upper - f.improvement_surface().mi_lower))
+        for f in (poisson, scaled)
+    ]
+    assert width[1] > width[0]
+
+
+def test_the_amount_basis_reads_its_own_columns_and_estimates_the_scale() -> None:
+    rng = np.random.default_rng(6)
+    noise = pl.Series(rng.gamma(400.0, 1.0 / 400.0, AGES.size * YEARS.size))
+    cells = _cells().with_columns(death_amount=pl.col("death_amount") * noise)
+    fitted = fit_improvement(cells.drop("death_count", "central_exposure"), basis="amount")
+    assert fitted.formula.startswith("death_amount ~") and fitted.overdispersion_applied
+
+
+# --- what the older model refused, and ``hgam`` would not ---------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("change", "message"),
+    [
+        (lambda c: c.drop("q_base"), "missing required columns"),
+        (lambda c: c.head(0), "empty"),
+        (lambda c: c.filter(pl.col("calendar_year") == 2010), "more than one distinct"),
+        (lambda c: c.with_columns(q_base=pl.lit(1.2)), "must lie in"),
+        (lambda c: c.with_columns(q_base=pl.lit(float("nan"))), "must lie in"),
+        (lambda c: c.with_columns(central_exposure=pl.lit(0.0)), "positive exposure"),
+        (
+            lambda c: c.with_columns(
+                q_base=pl.col("q_base") * 0.99 ** (pl.col("calendar_year") - 2008)
+            ),
+            "looks generational",
+        ),
+    ],
+)
+def test_bad_cells_are_refused(change, message: str) -> None:
+    with pytest.raises(PolarisValidationError, match=message):
+        fit_improvement(change(_cells()))
+
+
+def test_a_moving_base_can_be_allowed() -> None:
+    cells = _cells().with_columns(
+        q_base=pl.col("q_base") * 0.99 ** (pl.col("calendar_year") - 2008)
+    )
+    surface = fit_improvement(cells, allow_generational_base=True).improvement_surface()
+    residual = 1.0 - np.exp(-_step(AGES.astype(np.float64))) / 0.99
+    np.testing.assert_allclose(surface.mi_grid[:, 0], residual, atol=1e-8)
+
+
+def test_unknown_basis_and_gapped_years_are_refused() -> None:
+    with pytest.raises(PolarisValidationError, match="basis"):
+        fit_improvement(_cells(), basis="lives")
+    fitted = fit_improvement(_cells(), sizes=SMALL)
+    for years in ([2010], [2010, 2012]):
+        with pytest.raises(PolarisValidationError, match="consecutive"):
+            fitted.improvement_surface(years=np.array(years))
+
+
+def test_an_unconverged_fit_is_an_error(monkeypatch: pytest.MonkeyPatch) -> None:
+    real = adapter.gam
+    monkeypatch.setattr(
+        adapter, "gam", lambda *a, **k: dataclasses.replace(real(*a, **k), converged=False)
+    )
+    with pytest.raises(PolarisComputationError, match="did not converge"):
+        fit_improvement(_cells(), sizes=SMALL)
+
+
+def test_the_module_imports_without_hgam() -> None:
+    code = (
+        "import sys; sys.modules['hgam'] = None\n"
+        "from polaris_re.analytics import experience_hgam\n"
+        "try:\n    from polaris_re.gam import hgam_adapter\n"
+        "except ImportError as e:\n    assert '--extra hgam' in str(e)\n"
+        "else:\n    raise SystemExit(1)"
+    )
+    subprocess.run([sys.executable, "-c", code], check=True)

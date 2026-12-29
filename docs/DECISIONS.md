@@ -25996,3 +25996,64 @@ R2-a moves C7-C10 to `analytics/experience_contract.py`: the cell columns and me
 - *Bounds, for each setting in each case:* (1) no fit fails or stops unconverged; (2) at most 1 of 20 fits has an error above 4.5 standard errors anywhere (4.5 is ADR-263's bound); (3) the 95% band holds the truth in at least 90% of cells on average (ADR-263's bound); (4) the RMS error is at most 1.10 times `TensorMIModel`'s on the same draws, since the replacement should not be less accurate than what it replaces.
 - *Rule:* recommend the smallest setting that misses no bound. If every setting misses one, say so and recommend from the pattern of misses, as a judgement and not as a pass.
 - *Not a bound:* the difference from `TensorMIModel`, which is reported because it is how far the shipped numbers would move, and says nothing about which model is right.
+
+**Result (2026-12-29, first and only run, at `4fa8686`; `hgam` 0.5.1; nothing tuned).** The rule recommends **D**.
+
+**Parity comparison, with own-criterion measurement columns.** Parity evidence for this engine: `error`, `coverage`, `worst z`. **Own-criterion measurement — NOT parity:** `difference from the older model`. This engine against itself; it can show stability or invariance, never correctness. (derived from `CLAIM`; closed-form truth, not `mgcv` parity.)
+
+20 draws a row. MI figures in percentage points.
+
+| truth | exposure | model | error (RMS) | coverage | worst z | z > 4.5 | band half-width | RMS / largest difference from the older model | s/fit | misses |
+|---|---|---|---|---|---|---|---|---|---|---|
+| flat | even | TensorMIModel | 0.833 | 0.931 | 3.73 | 0 | 1.28 |  | 0.03 |  |
+| flat | even | A | 0.155 | 0.904 | 3.33 | 0 | 0.19 | 0.80 / 11.49 | 0.09 |  |
+| flat | even | B | 0.154 | 0.904 | 3.31 | 0 | 0.19 | 0.80 / 11.49 | 0.14 |  |
+| flat | even | C | 0.156 | 0.909 | 3.30 | 0 | 0.20 | 0.80 / 11.52 | 0.34 |  |
+| flat | even | D | 0.155 | 0.921 | 3.11 | 0 | 0.21 | 0.80 / 11.49 | 0.45 |  |
+| flat | peaked | TensorMIModel | 1.560 | 0.937 | 3.41 | 0 | 2.18 |  | 0.02 |  |
+| flat | peaked | A | 0.245 | 0.958 | 3.01 | 0 | 0.38 | 1.50 / 27.24 | 0.10 |  |
+| flat | peaked | B | 0.245 | 0.956 | 3.01 | 0 | 0.39 | 1.50 / 27.25 | 0.14 |  |
+| flat | peaked | C | 0.229 | 0.961 | 2.76 | 0 | 0.38 | 1.51 / 27.57 | 0.35 |  |
+| flat | peaked | D | 0.229 | 0.964 | 2.75 | 0 | 0.38 | 1.51 / 27.57 | 0.47 |  |
+| age-declining | even | TensorMIModel | 0.900 | 0.940 | 3.89 | 0 | 1.29 |  | 0.02 |  |
+| age-declining | even | A | 0.141 | 0.919 | 3.21 | 0 | 0.21 | 0.87 / 11.54 | 0.09 |  |
+| age-declining | even | B | 0.140 | 0.920 | 3.21 | 0 | 0.21 | 0.87 / 11.53 | 0.14 |  |
+| age-declining | even | C | 0.141 | 0.925 | 2.96 | 0 | 0.22 | 0.87 / 11.46 | 0.34 |  |
+| age-declining | even | D | 0.139 | 0.928 | 2.94 | 0 | 0.22 | 0.87 / 11.51 | 0.45 |  |
+| age-declining | peaked | TensorMIModel | 1.536 | 0.946 | 3.38 | 0 | 2.18 |  | 0.02 |  |
+| age-declining | peaked | A | 0.254 | 0.956 | 2.79 | 0 | 0.39 | 1.48 / 24.98 | 0.09 |  |
+| age-declining | peaked | B | 0.254 | 0.958 | 2.79 | 0 | 0.40 | 1.48 / 25.01 | 0.13 |  |
+| age-declining | peaked | C | 0.248 | 0.967 | 2.74 | 0 | 0.41 | 1.48 / 25.02 | 0.34 |  |
+| age-declining | peaked | D | 0.250 | 0.979 | 2.42 | 0 | 0.42 | 1.48 / 25.05 | 0.43 |  |
+| sharp in age | even | TensorMIModel | 0.837 | 0.938 | 4.16 | 0 | 1.32 |  | 0.02 |  |
+| sharp in age | even | A | 0.273 | 0.774 | 4.46 | 0 | 0.34 | 0.77 / 12.19 | 0.07 | coverage |
+| sharp in age | even | B | 0.219 | 0.946 | 3.05 | 0 | 0.37 | 0.77 / 12.40 | 0.12 |  |
+| sharp in age | even | C | 0.221 | 0.957 | 3.06 | 0 | 0.40 | 0.77 / 12.12 | 0.27 |  |
+| sharp in age | even | D | 0.216 | 0.971 | 2.82 | 0 | 0.41 | 0.77 / 12.12 | 0.37 |  |
+| sharp in age | peaked | TensorMIModel | 1.633 | 0.938 | 3.48 | 0 | 2.27 |  | 0.02 |  |
+| sharp in age | peaked | A | 0.340 | 0.847 | 4.35 | 0 | 0.49 | 1.58 / 30.23 | 0.07 | coverage |
+| sharp in age | peaked | B | 0.305 | 0.949 | 3.26 | 0 | 0.55 | 1.57 / 29.88 | 0.12 |  |
+| sharp in age | peaked | C | 0.303 | 0.962 | 3.24 | 0 | 0.57 | 1.57 / 29.89 | 0.28 |  |
+| sharp in age | peaked | D | 0.306 | 0.969 | 2.78 | 0 | 0.58 | 1.57 / 29.89 | 0.35 |  |
+| slowdown in 2012 | even | TensorMIModel | 0.837 | 0.940 | 4.13 | 0 | 1.29 |  | 0.02 |  |
+| slowdown in 2012 | even | A | 0.265 | 0.886 | 3.82 | 0 | 0.41 | 0.78 / 10.67 | 0.07 | coverage |
+| slowdown in 2012 | even | B | 0.265 | 0.887 | 3.82 | 0 | 0.41 | 0.78 / 10.67 | 0.13 | coverage |
+| slowdown in 2012 | even | C | 0.265 | 0.891 | 3.82 | 0 | 0.42 | 0.78 / 10.68 | 0.32 | coverage |
+| slowdown in 2012 | even | D | 0.271 | 0.947 | 3.08 | 0 | 0.51 | 0.78 / 10.63 | 0.42 |  |
+| slowdown in 2012 | peaked | TensorMIModel | 1.563 | 0.932 | 3.78 | 0 | 2.20 |  | 0.02 |  |
+| slowdown in 2012 | peaked | A | 0.382 | 0.927 | 3.23 | 0 | 0.60 | 1.48 / 23.23 | 0.10 |  |
+| slowdown in 2012 | peaked | B | 0.383 | 0.925 | 3.23 | 0 | 0.61 | 1.48 / 23.23 | 0.14 |  |
+| slowdown in 2012 | peaked | C | 0.373 | 0.937 | 3.23 | 0 | 0.62 | 1.48 / 23.23 | 0.33 |  |
+| slowdown in 2012 | peaked | D | 0.372 | 0.969 | 2.77 | 0 | 0.71 | 1.48 / 23.22 | 0.43 |  |
+
+- **Every setting is more accurate than `TensorMIModel`:** its RMS error is 3.1 to 6.8 times that of `hgam`. It fits 24 surface coefficients in full; `hgam`'s penalty removes what the data does not support, so its bands are also 2.5 to 6.7 times narrower.
+- **A, the dashboard's default, is too small.** Its band holds the truth in only 77% and 85% of cells on the sharp truth and 89% on the slowdown. A larger age margin in `ti` cures the first (B); only D, with 7 for the calendar year, cures the second.
+- **B and C miss one bound narrowly:** coverage 0.887 and 0.891 against 0.90.
+- No fit failed, and no fit was off by more than 4.5 standard errors anywhere.
+- **Shipped numbers will move.** The two models differ by 0.8 to 1.6 percentage points RMS and by up to 30 points at the edge of the peaked data, where `TensorMIModel` is far from the truth.
+
+**The recovery deck of `polaris benchmark` (C5), without noise.** Flat: recovered to 1e-13. Its age-declining truth misses the deck's 1e-6 by the same 4.0e-5 with A and with D, because it is not a straight line in age on the log scale, as ADR-272 expected. The same truth made straight on that scale is held to 5e-12. So R2-d should change the deck's truth and keep its tolerance.
+
+**Recommendation (for the maintainer):** D as the default for `fit_improvement`, and so for R2-c to R2-f. It costs 0.4 s a fit here against 0.1 s, and a `k` above the number of distinct ages or years is capped. The code still carries A until that is decided. Whether the dashboard's own default formula follows is a separate question, because ADR-267 left it unchanged on the maintainer's word.
+
+**Limits.** One age by year grid of 31 by 16, Poisson counts, one cell per age and year, truths that vary by age or by year but not sharply by both. The amount basis, real overdispersion, and ages 0 to 120 are not measured. ADR-267's exceedances above 4.5 did not recur with these seeds at setting A (worst 4.46), so the choice rests on coverage.
