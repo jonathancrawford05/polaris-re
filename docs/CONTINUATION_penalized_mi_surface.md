@@ -1,5 +1,10 @@
 # Continuation: a penalized tensor MI surface (P-splines, REML-selected λ)
 
+> **CLOSED 2026-12-28 (ADR-271).** `experience_gam_penalized.py` and its `mgcv` check are deleted (last on
+> main at `6e6660b`). There is nothing to continue. The open questions below were about that model and
+> close with it; `PRODUCT_DIRECTION_2026-07-24.md`'s addendum of the same date says so item by item. The
+> rest of this file is a record.
+
 > ## READ FIRST — do not start slice 6
 >
 > **This epic is superseded from slice 6 onward.** The successor is

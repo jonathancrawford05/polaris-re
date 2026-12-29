@@ -3,7 +3,8 @@
 > **2026-12-26 (ADR-269): the engine this file is about is no longer in this repository.** It moved to
 > [`hgam`](https://github.com/jonathancrawford05/hgam), and its modules, scripts and `mgcv` comparisons
 > here were deleted (last on main at `e0167e5`). Rows below that name its modules are a record; new hypotheses about it are
-> logged there. This ledger stays open for the penalized MI surface (`experience_gam_penalized.py`).
+> logged there. **Closed 2026-12-28 (ADR-271):** the penalized MI surface (`experience_gam_penalized.py`), the
+> last model with rows here, is deleted too. No new rows.
 
 Append-only, one row per hypothesis tried (`docs/ROUTINE_MGCV_PARITY.md`). The `tier +
 digest` column is not bookkeeping: without it, a row measured on local apt R and a row
