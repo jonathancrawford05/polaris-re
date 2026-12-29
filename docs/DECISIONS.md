@@ -26329,11 +26329,58 @@ The default misses 6 of its bounds:
 
 **Second pre-registration (committed before its run): extra variation.** ADR-275, amendment 1, changed the default of `fit_improvement` after the run above, because real counts vary more than Poisson. The same 8 cases with a variance of 5 and of 20 times the mean, 20 new draws each (`--variation`). Bounds, for `fit_improvement` in each case: no fit fails; coverage at least 85%, the bound of that amendment; error at most 1.10 times `BayesianTensorMIModel`'s.
 
+**Result (2026-12-29, one run of each, at `a4dfe9d`; nothing tuned).** The same quantities against the same truth, so the same claim. At 5 times no bound is missed. At 20 times one is: coverage of 82% for the slowdown on peaked exposure.
+
+Variance 5 times the mean, 20 draws a row:
+
+| truth | exposure | model | error (RMS) | coverage | band half-width | misses |
+|---|---|---|---|---|---|---|
+| flat | even | BayesianTensorMIModel | 5.310 | 0.655 | 5.26 |  |
+| flat | even | hgam | 0.223 | 0.997 | 0.52 |  |
+| flat | peaked | BayesianTensorMIModel | 9.113 | 0.658 | 7.93 |  |
+| flat | peaked | hgam | 0.808 | 0.984 | 1.40 |  |
+| age-declining | even | BayesianTensorMIModel | 5.458 | 0.629 | 5.30 |  |
+| age-declining | even | hgam | 0.439 | 1.000 | 0.56 |  |
+| age-declining | peaked | BayesianTensorMIModel | 8.318 | 0.629 | 7.71 |  |
+| age-declining | peaked | hgam | 0.482 | 0.982 | 1.01 |  |
+| sharp in age | even | BayesianTensorMIModel | 6.217 | 0.627 | 5.60 |  |
+| sharp in age | even | hgam | 0.356 | 0.965 | 0.78 |  |
+| sharp in age | peaked | BayesianTensorMIModel | 8.936 | 0.676 | 8.43 |  |
+| sharp in age | peaked | hgam | 0.641 | 0.923 | 1.27 |  |
+| slowdown in 2012 | even | BayesianTensorMIModel | 5.743 | 0.673 | 5.27 |  |
+| slowdown in 2012 | even | hgam | 0.568 | 1.000 | 1.38 |  |
+| slowdown in 2012 | peaked | BayesianTensorMIModel | 8.393 | 0.653 | 7.84 |  |
+| slowdown in 2012 | peaked | hgam | 0.660 | 1.000 | 1.88 |  |
+
+Variance 20 times the mean, 20 draws a row:
+
+| truth | exposure | model | error (RMS) | coverage | band half-width | misses |
+|---|---|---|---|---|---|---|
+| flat | even | BayesianTensorMIModel | 10.643 | 0.365 | 5.17 |  |
+| flat | even | hgam | 1.042 | 0.940 | 1.15 |  |
+| flat | peaked | BayesianTensorMIModel | 19.975 | 0.350 | 8.17 |  |
+| flat | peaked | hgam | 1.044 | 0.973 | 2.10 |  |
+| age-declining | even | BayesianTensorMIModel | 11.441 | 0.382 | 5.40 |  |
+| age-declining | even | hgam | 0.571 | 0.990 | 0.94 |  |
+| age-declining | peaked | BayesianTensorMIModel | 18.378 | 0.377 | 8.05 |  |
+| age-declining | peaked | hgam | 0.812 | 0.971 | 1.61 |  |
+| sharp in age | even | BayesianTensorMIModel | 11.396 | 0.376 | 5.65 |  |
+| sharp in age | even | hgam | 1.066 | 0.882 | 1.47 |  |
+| sharp in age | peaked | BayesianTensorMIModel | 14.822 | 0.479 | 8.50 |  |
+| sharp in age | peaked | hgam | 1.064 | 0.898 | 2.01 |  |
+| slowdown in 2012 | even | BayesianTensorMIModel | 11.912 | 0.387 | 5.22 |  |
+| slowdown in 2012 | even | hgam | 1.188 | 0.890 | 1.96 |  |
+| slowdown in 2012 | peaked | BayesianTensorMIModel | 17.611 | 0.413 | 8.02 |  |
+| slowdown in 2012 | peaked | hgam | 1.317 | 0.816 | 2.43 | coverage |
+
+The older model's error grows to 5 to 20 percentage points and its band holds the truth at 35% to 68% of ages. `hgam`'s error is 0.2 to 1.3 points, and its band holds it at 82% to 100%.
+
 **Decision.**
 1. `project_to_long_term` (`analytics/experience_hgam.py`) holds the shipped formula, lifted out of the Bayesian model unchanged. A test gives both the same starting rate and error and compares the grids and bands. It needs a starting rate, its standard error and nothing else. `ImprovementFit.project_improvement` calls it.
 2. `polaris experience improvement --project-horizon N` works on the default `hgam` fit and no longer needs `--bayesian`. `--bayesian` stays, projection included, until R3's removal decision. `--model legacy` never had a projection and still refuses one.
 3. The dashboard draws the projection from the `hgam` fit on the page, for one age at a time. Ages masked in the last year (ADR-265) are left out, because the projection would start from a number the page does not show.
 4. The dashboard's legacy section is removed with everything only it used (ADR-272, question 3): the `ExperienceGAM` effects, the `TensorMIModel` slices and band width, and the older projection. The page now needs `hgam` to show a fit, and says how to install it.
+5. The page still starts counts with the `poisson` family, which the user chooses. When a Poisson fit leaves a dispersion above 1.1, it now says that the deaths vary more than the family allows and to choose `quasipoisson`, because its projection starts from that fit.
 
 **What goes with the section.** The age and year slices with bands, the confidence-level slider, the overall A/E figure, and the age-varying switch, which a formula without `ti()` replaces. Of its tests, 4 page tests (one replaced) and 3 helper tests covered only removed code and are deleted; 3 more tests that looked for the section now check that the page works without it.
 

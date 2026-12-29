@@ -46,6 +46,8 @@ from polaris_re.gam.hgam_adapter import HGAM_VERSION, GamFit, SmoothCall, gam, p
 __all__ = ["GamRunResult", "render_gam_section", "run_gam_request"]
 
 GAM_CACHE_KEY = "gam_hgam_fit_cache"
+NOTABLE_VARIATION = 1.1
+"""Pearson dispersion of a Poisson fit above which the page says so."""
 FAMILIES = ("poisson", "quasipoisson", "binomial", "gaussian")
 FAMILY_CHOICES = (*FAMILIES, 'binomial(link="cloglog")')
 """What the page offers: the families, plus the cloglog link the R2 sensitivity cell S1 used.
@@ -103,6 +105,7 @@ class GamRunResult:
     message: str | None
     warnings_seen: tuple[str, ...]
     seconds: float
+    family: str = ""
 
 
 def prepare_frame(cells: pl.DataFrame, basis: str = "count") -> pl.DataFrame:
@@ -171,6 +174,7 @@ def run_gam_request(data: pl.DataFrame, formula: str, family: str, engine: Engin
         message,
         tuple(str(w.message) for w in caught),
         time.perf_counter() - t0,
+        family,
     )
 
 
@@ -422,6 +426,13 @@ def _show(res: GamRunResult, data: pl.DataFrame, formula: str, basis: str = "cou
                 }
             ).to_pandas(),
             use_container_width=True,
+        )
+    variation = float(fit.dispersion.pearson)
+    if res.family == "poisson" and variation > NOTABLE_VARIATION:
+        st.warning(
+            f"These deaths vary {variation:.1f} times as much as the poisson family allows. The "
+            "fit takes that for signal: it smooths too little and its bands are too narrow. "
+            "Choose quasipoisson and run again (ADR-275, amendment 1)."
         )
     for line in saturation_lines(fit):
         st.warning(f"Basis saturation — {line}")

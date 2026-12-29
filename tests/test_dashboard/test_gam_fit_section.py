@@ -630,3 +630,16 @@ def test_deviance_explained_note_is_shown_and_true(engine: str) -> None:
     at.run()
     assert not at.exception
     assert DEVIANCE_EXPLAINED_NOTE in [c.value for c in at.caption]
+
+
+@pytest.mark.skipif(AppTest is None, reason="streamlit.testing.v1 not available")
+@pytest.mark.parametrize(("family", "warned"), [("poisson", True), ("quasipoisson", False)])
+def test_deaths_that_vary_more_than_poisson_are_pointed_out(family: str, warned: bool) -> None:
+    d = _data()
+    noise = pl.Series(np.random.default_rng(3).gamma(4.0, 0.25, d.height))
+    d = d.with_columns(death_count=pl.col("death_count") * 50.0 * noise)
+    res = run_gam_request(d, _R04_FORMULA, family, "gam")
+    at = AppTest.from_function(_show_app, args=(res, d, _R04_FORMULA), default_timeout=60)
+    at.run()
+    assert not at.exception
+    assert any("Choose quasipoisson" in w.value for w in at.warning) == warned
