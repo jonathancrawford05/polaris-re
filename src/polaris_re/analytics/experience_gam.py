@@ -46,6 +46,10 @@ credible intervals + posterior-predictive projection) and the
 Still out of scope here: hierarchical partial pooling (Slice 3) and the CLI /
 assumption-versioning / validation surfaces (Slice 4).
 
+The cell contract, the static-base guard, :class:`MISurface` and :class:`MIProjection`
+live in :mod:`polaris_re.analytics.experience_contract` (ADR-272, slice R2-a) and are
+re-exported here.
+
 Backend: ``statsmodels`` (penalized/regression splines via ``patsy`` B-splines).
 Both are guarded behind the ``[ml]`` optional extra — this module imports them
 lazily so ``import polaris_re.analytics`` still succeeds when ``[ml]`` is absent;
@@ -59,10 +63,18 @@ from typing import ClassVar
 import numpy as np
 import polars as pl
 
-from polaris_re.assumptions.improvement import MortalityImprovement
-from polaris_re.assumptions.mortality import MortalityTable
+from polaris_re.analytics.experience_contract import (
+    AMOUNT_MEASURES,
+    CANDIDATE_FACTORS,
+    CANONICAL_KEY_COLUMNS,
+    COUNT_MEASURES,
+    MIProjection,
+    MISurface,
+    aggregate_seriatim,
+    assert_static_base,
+    attach_base_rate,
+)
 from polaris_re.core.exceptions import PolarisComputationError, PolarisValidationError
-from polaris_re.core.policy import Sex, SmokerStatus
 
 __all__ = [
     "AMOUNT_MEASURES",
@@ -85,49 +97,6 @@ __all__ = [
     "spline_knots",
     "validate_spline_margin",
 ]
-
-
-# --- Canonical grouped-cell contract (anchor 7) ---------------------------------
-
-CANONICAL_KEY_COLUMNS: tuple[str, ...] = (
-    "issue_age",
-    "duration_months",
-    "attained_age",
-    "calendar_year",
-    "sex",
-    "smoker",
-    "band",
-    "product",
-    "uw_class",
-    "channel",
-    "segment",
-    "underwriting_era",
-)
-"""Covariate keys of the canonical grouped-cell contract. Only a subset is
-required for a given study (see :class:`ExperienceGAM`); the rest are optional
-dimensions that become GAM factors when present and varying."""
-
-COUNT_MEASURES: tuple[str, str] = ("central_exposure", "death_count")
-"""By-count exposure/deaths pair — the policy-count experience basis."""
-
-AMOUNT_MEASURES: tuple[str, str] = ("amount_exposed", "death_amount")
-"""By-amount exposure/deaths pair — the face-amount-weighted experience basis
-(overdispersed → dispersion parameter mandatory)."""
-
-# Factors that may enter the additive model when present with >1 level.
-# ``underwriting_era`` is the Design-Anchor-3 escape hatch: a cedant with a known
-# underwriting change in the experience window can expose it to attribute part of
-# the calendar gradient to a secular underwriting shift rather than improvement.
-_CANDIDATE_FACTORS: tuple[str, ...] = (
-    "sex",
-    "smoker",
-    "band",
-    "product",
-    "uw_class",
-    "channel",
-    "segment",
-    "underwriting_era",
-)
 
 _DEFAULT_SPLINE_DEGREE = 3
 """Cubic — every committed report predates the degree parameter and used this."""
@@ -202,150 +171,6 @@ def validate_spline_margin(name: str, df: int, degree: int) -> None:
             f"degree {degree}, not a spline. To make this margin *less* flexible, "
             f"lower {name}_degree rather than {name}_df."
         )
-
-
-def aggregate_seriatim(
-    seriatim: pl.DataFrame,
-    key_columns: list[str] | None = None,
-) -> pl.DataFrame:
-    """
-    Fold a seriatim (row-level) experience extract into the canonical grouped
-    contract by summing the exposure/death measures over the covariate keys.
-
-    Because covariates are constant within a grouped cell, the grouped
-    Poisson/quasi-Poisson likelihood equals the seriatim likelihood up to a
-    constant — so aggregating first yields *identical* fitted coefficients
-    (anchor 7). This function is that aggregator.
-
-    Args:
-        seriatim:    Row-level DataFrame carrying at least ``attained_age`` and
-                     one exposure/deaths measure pair. Measure columns present
-                     from ``COUNT_MEASURES``/``AMOUNT_MEASURES`` are summed; every
-                     other recognised key column is used as a grouping dimension.
-        key_columns: Explicit grouping keys. If None, all present canonical key
-                     columns are used.
-
-    Returns:
-        Grouped DataFrame: one row per covariate combination, with the measure
-        columns summed. Sorted by the grouping keys for deterministic output.
-
-    Raises:
-        PolarisValidationError: If no measure columns are present.
-    """
-    present_measures = [c for c in (*COUNT_MEASURES, *AMOUNT_MEASURES) if c in seriatim.columns]
-    if not present_measures:
-        raise PolarisValidationError(
-            "Seriatim extract has no recognised measure columns; expected at "
-            f"least one of {(*COUNT_MEASURES, *AMOUNT_MEASURES)}."
-        )
-
-    if key_columns is None:
-        key_columns = [c for c in CANONICAL_KEY_COLUMNS if c in seriatim.columns]
-    else:
-        unknown = set(key_columns) - set(seriatim.columns)
-        if unknown:
-            raise PolarisValidationError(f"key_columns not found in data: {unknown}")
-
-    if not key_columns:
-        raise PolarisValidationError("No grouping key columns present in seriatim extract.")
-
-    grouped = seriatim.group_by(key_columns).agg(
-        [pl.col(m).sum().alias(m) for m in present_measures]
-    )
-    return grouped.sort(key_columns)
-
-
-def _annual_base_rate(
-    table: MortalityTable,
-    attained_ages: np.ndarray,
-    sex: Sex,
-    smoker: SmokerStatus,
-    duration_months: np.ndarray,
-) -> np.ndarray:
-    """
-    Annual static-base q_base(x, d) for a block of cells sharing (sex, smoker).
-
-    ``MortalityTable.get_qx_vector`` returns *monthly* rates under a constant-force
-    assumption; ``q_annual = 1 - (1 - q_monthly)**12`` inverts that exactly, so the
-    result is the table's annual select-and-ultimate rate with no interpolation
-    loss.
-    """
-    q_monthly = table.get_qx_vector(
-        ages=attained_ages.astype(np.int32),
-        sex=sex,
-        smoker_status=smoker,
-        durations=duration_months.astype(np.int32),
-    )
-    q_annual = 1.0 - np.power(1.0 - q_monthly, 12.0)
-    return q_annual.astype(np.float64)
-
-
-def attach_base_rate(
-    cells: pl.DataFrame,
-    table: MortalityTable,
-    *,
-    default_smoker: SmokerStatus = SmokerStatus.UNKNOWN,
-    column: str = "q_base",
-) -> pl.DataFrame:
-    """
-    Attach the static select-and-ultimate annual base rate ``q_base`` to each
-    grouped cell using ``table.get_qx_vector`` (anchor 1).
-
-    The lookup requires a single (sex, smoker) per call, so this loops over the
-    distinct (sex, smoker) combinations present in the cells — a handful of
-    categories, never a per-policy loop.
-
-    Args:
-        cells:          Grouped cells with ``attained_age`` and, if the table is
-                        select, ``duration_months`` (defaults to ultimate/0 when
-                        absent). Optional ``sex``/``smoker`` columns select the
-                        table; missing sex defaults to male, missing smoker to
-                        ``default_smoker``.
-        table:          A static (single-reference-year) mortality table.
-        default_smoker: Smoker status used when the cells carry no ``smoker`` col.
-        column:         Output column name for the base rate.
-
-    Returns:
-        The cells with an added ``q_base`` float64 column in (0, 1].
-
-    Raises:
-        PolarisValidationError: If ``attained_age`` is missing.
-    """
-    if "attained_age" not in cells.columns:
-        raise PolarisValidationError("attach_base_rate requires an 'attained_age' column.")
-
-    n = cells.height
-    ages = cells["attained_age"].to_numpy().astype(np.int32)
-    if "duration_months" in cells.columns:
-        dur = cells["duration_months"].to_numpy().astype(np.int32)
-    else:
-        dur = np.zeros(n, dtype=np.int32)
-
-    if "sex" in cells.columns:
-        sex_raw = cells["sex"].to_numpy()
-    else:
-        sex_raw = np.full(n, Sex.MALE.value, dtype=object)
-    if "smoker" in cells.columns:
-        smk_raw = cells["smoker"].to_numpy()
-    else:
-        smk_raw = np.full(n, default_smoker.value, dtype=object)
-
-    q_base = np.zeros(n, dtype=np.float64)
-    # Iterate over the distinct (sex, smoker) label pairs — small cardinality.
-    combos = {(str(s), str(k)) for s, k in zip(sex_raw, smk_raw, strict=True)}
-    for sex_label, smk_label in combos:
-        mask = np.array(
-            [
-                str(s) == sex_label and str(k) == smk_label
-                for s, k in zip(sex_raw, smk_raw, strict=True)
-            ],
-            dtype=bool,
-        )
-        sex_enum = Sex(sex_label)
-        smoker_enum = SmokerStatus(smk_label)
-        q_base[mask] = _annual_base_rate(table, ages[mask], sex_enum, smoker_enum, dur[mask])
-
-    return cells.with_columns(pl.Series(column, q_base, dtype=pl.Float64))
 
 
 @dataclass(frozen=True)
@@ -772,7 +597,7 @@ class ExperienceGAM:
         if "duration_months" in frame.columns:
             frame = frame.with_columns((pl.col("duration_months") / 12.0).alias("duration_years"))
         # Active factors: present, categorical, with >1 distinct level.
-        factors = [f for f in _CANDIDATE_FACTORS if f in frame.columns and frame[f].n_unique() > 1]
+        factors = [f for f in CANDIDATE_FACTORS if f in frame.columns and frame[f].n_unique() > 1]
         return frame, factors
 
     def _formula_terms(self, frame: pl.DataFrame, factors: list[str]) -> tuple[str, dict[str, str]]:
@@ -870,11 +695,6 @@ class ExperienceGAM:
 
 # --- Slice 2a: tensor mortality-improvement (MI) surface -------------------------
 
-# Columns that determine the *static* select-and-ultimate base rate q_base(x, d).
-# The generational-base guard groups by these: within an otherwise-identical cell,
-# a static base is constant across calendar years, a generational one is not.
-_QBASE_DETERMINANTS: tuple[str, ...] = ("attained_age", "duration_months", "sex", "smoker")
-
 
 def _predict_eta_se(
     result: object,
@@ -900,234 +720,6 @@ def _predict_eta_se(
     eta = design @ params
     se = np.sqrt(np.einsum("ij,jk,ik->i", design, cov, design))
     return design, eta, se
-
-
-def _assert_static_base(cells: pl.DataFrame, tol: float = 1e-9) -> None:
-    """
-    Guard: verify the ``q_base`` offset is a *static* single-reference-year table,
-    not a generational/projected one (Design Anchor 1).
-
-    Groups cells by the base-rate determinants (attained age, duration, sex,
-    smoker) and checks that ``q_base`` is constant across calendar years within
-    each group. A generational base varies with calendar year for a fixed
-    (age, duration, sex, smoker), which would make the fitted calendar gradient
-    *residual-vs-assumed* improvement rather than the improvement itself.
-
-    Raises:
-        PolarisValidationError: If any group's ``q_base`` spread exceeds ``tol``,
-            or if there is no calendar variation to test the guard against.
-    """
-    determinants = [c for c in _QBASE_DETERMINANTS if c in cells.columns]
-    if "calendar_year" not in cells.columns:
-        raise PolarisValidationError("TensorMIModel requires a 'calendar_year' column.")
-    if not determinants:
-        # Nothing to group on — cannot verify staticness; treat as a contract error.
-        raise PolarisValidationError(
-            "Cannot verify a static base offset without at least an 'attained_age' column."
-        )
-    spread = (
-        cells.group_by(determinants)
-        .agg(
-            (pl.col("q_base").max() - pl.col("q_base").min()).alias("_spread"),
-            pl.col("calendar_year").n_unique().alias("_n_years"),
-        )
-        .filter(pl.col("_n_years") > 1)
-    )
-    if spread.height == 0:
-        raise PolarisValidationError(
-            "No (age, duration, sex, smoker) cell spans multiple calendar years, so the "
-            "static-base guard cannot run and the calendar/improvement trend is not "
-            "identifiable. Supply experience covering >1 calendar year per covariate cell."
-        )
-    max_spread = float(spread["_spread"].max())
-    if max_spread > tol:
-        raise PolarisValidationError(
-            f"q_base varies by up to {max_spread:.3g} across calendar years within a fixed "
-            "(age, duration, sex, smoker) cell — the base offset looks generational, not "
-            "static. Fit the MI surface against a single-reference-year base table (Anchor 1), "
-            "or pass allow_generational_base=True to override (the fitted trend will then be "
-            "residual-vs-assumed improvement, not improvement)."
-        )
-
-
-@dataclass(frozen=True)
-class MISurface:
-    """
-    A fitted mortality-improvement surface: the annual improvement rate
-    ``MI_x(y)`` over an age x calendar-year grid, with a pointwise confidence band.
-
-    ``MI_x(y) = 1 - exp[te(x, y) - te(x, y-1)]`` is the fraction by which the
-    A/E-implied mortality at attained age ``x`` falls going from calendar year
-    ``y-1`` to ``y`` (positive = improving/declining mortality). Each ``years[j]``
-    is the *end* year of an annual step, so ``mi_grid`` has one fewer column than
-    the calendar range spanned. This plugs into
-    ``MortalityImprovement.apply_improvement`` as ``q(Y) = q(base) * Π (1 - MI)``
-    (the ``MortalityImprovement``-compatible export lands in Slice 2b/2c).
-    """
-
-    ages: np.ndarray
-    """Attained ages of the surface rows, shape (A,), int."""
-
-    years: np.ndarray
-    """End year of each annual improvement step, shape (Y,), int."""
-
-    mi_grid: np.ndarray
-    """Annual improvement rate ``MI_x(y)``, shape (A, Y), float64."""
-
-    mi_lower: np.ndarray
-    """Lower confidence bound on ``MI_x(y)``, shape (A, Y), float64."""
-
-    mi_upper: np.ndarray
-    """Upper confidence bound on ``MI_x(y)``, shape (A, Y), float64."""
-
-    confidence_level: float
-    """Two-sided confidence level of the band (e.g. 0.95)."""
-
-    def to_frame(self) -> pl.DataFrame:
-        """Long-format DataFrame with columns ``[attained_age, calendar_year,
-        mi, mi_lower, mi_upper]`` — one row per (age, step-end-year)."""
-        a = np.repeat(self.ages, len(self.years))
-        y = np.tile(self.years, len(self.ages))
-        return pl.DataFrame(
-            {
-                "attained_age": a.astype(np.int64),
-                "calendar_year": y.astype(np.int64),
-                "mi": self.mi_grid.reshape(-1).astype(np.float64),
-                "mi_lower": self.mi_lower.reshape(-1).astype(np.float64),
-                "mi_upper": self.mi_upper.reshape(-1).astype(np.float64),
-            }
-        )
-
-    def to_mortality_improvement(self, ultimate_rate: float = 0.0) -> MortalityImprovement:
-        """
-        Emit a ``MortalityImprovement`` (CUSTOM scale) from this fitted surface.
-
-        The point-estimate ``mi_grid`` becomes the annual improvement grid; the base
-        year is ``years[0] - 1`` (the anchor whose mortality the surface improves
-        forward). Step-end years beyond the surface window use ``ultimate_rate``
-        (default 0.0 — no assumed improvement outside the observed window). Bands are
-        not carried into the deterministic improvement scale.
-        """
-        return MortalityImprovement.from_grid(
-            ages=self.ages,
-            years=self.years,
-            mi_grid=self.mi_grid,
-            ultimate_rate=ultimate_rate,
-        )
-
-
-@dataclass(frozen=True)
-class MIProjection:
-    """
-    A **forward-projected** mortality-improvement surface: the annual improvement
-    rate ``MI_x(y)`` for calendar years *beyond* the experience window, with a
-    posterior credible band.
-
-    Produced by :meth:`BayesianMISurfaceResult.project_improvement`. Each column
-    ``years[k]`` is a future calendar year (strictly after the last observed year);
-    ``mi_grid[:, k]`` is the projected annual improvement at that year. The
-    projection is **CMI/MP-style mean-reverting**: each age's improvement starts at
-    its last fitted rate ``initial_mi`` and converges over ``convergence_period``
-    years to the settable ``long_term_rate`` (the locked default per
-    docs/PLAN_experience_gam.md — "Matern HSGP mean-reverting to a settable
-    long-term rate"). Because the long-term rate is a deterministic assumption, the
-    credible band is widest at the join (where it equals the in-window surface
-    band) and narrows to zero as the improvement converges to ``long_term_rate``.
-
-    The cumulative product ``Π (1 - MI_x(y))`` (see :meth:`cumulative_factor`) is
-    the projected mortality multiplier relative to the last observed year — exactly
-    what the Slice-2c ``MortalityImprovement`` custom-scale emission consumes.
-    """
-
-    ages: np.ndarray
-    """Attained ages of the projected rows, shape (A,), int."""
-
-    years: np.ndarray
-    """Projected calendar years (strictly after ``last_observed_year``), shape
-    (K,), int."""
-
-    mi_grid: np.ndarray
-    """Projected annual improvement rate ``MI_x(y)``, shape (A, K), float64."""
-
-    mi_lower: np.ndarray
-    """Lower credible bound on the projected ``MI_x(y)``, shape (A, K), float64."""
-
-    mi_upper: np.ndarray
-    """Upper credible bound on the projected ``MI_x(y)``, shape (A, K), float64."""
-
-    confidence_level: float
-    """Two-sided posterior credible level of the band (e.g. 0.95)."""
-
-    long_term_rate: float
-    """The settable long-term annual improvement rate the projection reverts to."""
-
-    convergence_period: int
-    """Years over which each age's improvement converges from ``initial_mi`` to
-    ``long_term_rate`` (improvement equals ``long_term_rate`` at and beyond it)."""
-
-    method: str
-    """Convergence shape: ``'cosine'`` (CMI-style), ``'linear'`` (RW-style linear
-    taper), or ``'immediate'`` (jump straight to the long-term rate)."""
-
-    last_observed_year: int
-    """Final calendar year of the fitted experience window (the projection anchor)."""
-
-    initial_mi: np.ndarray
-    """Per-age fitted annual improvement at ``last_observed_year`` — the anchor the
-    projection converges from, shape (A,), float64."""
-
-    def to_frame(self) -> pl.DataFrame:
-        """Long-format DataFrame with columns ``[attained_age, calendar_year, mi,
-        mi_lower, mi_upper]`` — one row per (age, projected-year)."""
-        a = np.repeat(self.ages, len(self.years))
-        y = np.tile(self.years, len(self.ages))
-        return pl.DataFrame(
-            {
-                "attained_age": a.astype(np.int64),
-                "calendar_year": y.astype(np.int64),
-                "mi": self.mi_grid.reshape(-1).astype(np.float64),
-                "mi_lower": self.mi_lower.reshape(-1).astype(np.float64),
-                "mi_upper": self.mi_upper.reshape(-1).astype(np.float64),
-            }
-        )
-
-    def cumulative_factor(self) -> np.ndarray:
-        """
-        Cumulative mortality multiplier ``Π_{j<=k} (1 - MI_x(year_j))`` relative to
-        the last observed year, shape (A, K), float64.
-
-        Column ``k`` is the factor by which the base-year mortality is scaled at
-        ``years[k]`` — i.e. ``q(year_k) = q(last_observed_year) * factor[:, k]``.
-        This is the quantity :meth:`MortalityImprovement.apply_improvement`
-        accumulates (``q(Y) = q(base) * Π (1 - MI)``); the Slice-2c custom-scale
-        emission reads it directly.
-        """
-        return np.cumprod(1.0 - self.mi_grid, axis=1).astype(np.float64)
-
-    def to_mortality_improvement(self, ultimate_rate: float | None = None) -> MortalityImprovement:
-        """
-        Emit a ``MortalityImprovement`` (CUSTOM scale) from this forward projection.
-
-        The projected ``mi_grid`` becomes the annual improvement grid; the base year
-        is ``last_observed_year`` (``years[0] - 1``), so the emitted scale improves
-        the last-observed-year mortality forward through the projection horizon. For
-        step-end years beyond the horizon, ``ultimate_rate`` applies — it defaults to
-        ``long_term_rate`` (the rate the projection mean-reverts to), so pricing past
-        the horizon continues the deterministic long-term assumption rather than
-        snapping to zero improvement. Pass ``ultimate_rate=0.0`` to stop improvement
-        at the horizon instead. The credible band is not carried into the scale.
-
-        The result satisfies ``apply_improvement(q, ages, years[k]) ==
-        q * cumulative_factor()[:, k]`` on the projected ages/years (the CUSTOM scale
-        reproduces :meth:`cumulative_factor` exactly).
-        """
-        rate = self.long_term_rate if ultimate_rate is None else ultimate_rate
-        return MortalityImprovement.from_grid(
-            ages=self.ages,
-            years=self.years,
-            mi_grid=self.mi_grid,
-            ultimate_rate=rate,
-        )
 
 
 @dataclass(frozen=True)
@@ -1456,7 +1048,7 @@ class TensorMIModel:
             raise PolarisValidationError("q_base must lie in (0, 1] for every cell.")
 
         if not allow_generational_base:
-            _assert_static_base(cells)
+            assert_static_base(cells)
 
         self.cells = cells
         self.basis = basis
@@ -1477,7 +1069,7 @@ class TensorMIModel:
         frame = self.cells
         if "duration_months" in frame.columns:
             frame = frame.with_columns((pl.col("duration_months") / 12.0).alias("duration_years"))
-        factors = [f for f in _CANDIDATE_FACTORS if f in frame.columns and frame[f].n_unique() > 1]
+        factors = [f for f in CANDIDATE_FACTORS if f in frame.columns and frame[f].n_unique() > 1]
         return frame, factors
 
     def _formula(self, frame: pl.DataFrame, factors: list[str]) -> str:
@@ -2079,7 +1671,7 @@ class BayesianTensorMIModel:
         if np.any(q_base <= 0.0) or np.any(q_base > 1.0):
             raise PolarisValidationError("q_base must lie in (0, 1] for every cell.")
         if not allow_generational_base:
-            _assert_static_base(cells)
+            assert_static_base(cells)
 
         self.cells = cells
         self.basis = basis
@@ -2104,7 +1696,7 @@ class BayesianTensorMIModel:
             frame = frame.with_columns((pl.col("duration_months") / 12.0).alias("duration_years"))
         factors = [
             f
-            for f in _CANDIDATE_FACTORS
+            for f in CANDIDATE_FACTORS
             if f in frame.columns and frame[f].n_unique() > 1 and f not in self.exclude_factors
         ]
         return frame, factors

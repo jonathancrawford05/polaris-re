@@ -54,11 +54,10 @@ from polaris_re.core.inforce import InforceBlock
 if TYPE_CHECKING:
     import polars as pl
 
+    from polaris_re.analytics.experience_contract import MIProjection, MISurface
     from polaris_re.analytics.experience_gam import (
         BayesianMISurfaceResult,
         GAMFitResult,
-        MIProjection,
-        MISurface,
         MISurfaceResult,
     )
     from polaris_re.analytics.scenario import ScenarioAdjustment
@@ -3995,7 +3994,7 @@ def _attach_base_rate_for_experience(
         )
         raise typer.Exit(code=1)
 
-    from polaris_re.analytics.experience_gam import attach_base_rate
+    from polaris_re.analytics.experience_contract import attach_base_rate
     from polaris_re.assumptions.mortality import MortalityTable
     from polaris_re.core.exceptions import PolarisValidationError
     from polaris_re.core.policy import SmokerStatus

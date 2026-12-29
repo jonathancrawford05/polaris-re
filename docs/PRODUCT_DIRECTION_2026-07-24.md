@@ -4185,3 +4185,6 @@ Provenance: INDEPENDENT comparison (Polaris two-start fit vs `mgcv` `quasipoisso
 - The maintainer decision in the addendum above is made: `PenalizedTensorMIModel` and its conformance suite are gone.
 - **Closed with the code, not carried over:** the Kass-Steffey under-inflation (level 4) and the coverage BLOCKER on the penalized band; the unsettled `gamma` (level 5); the REML convention offset; the exporter's real-data ingest; the epic's slices 6 and 7 with their questions on defaults and sequencing. Each was about a band or a fitter that no longer exists here.
 - **What remains true:** `TensorMIModel`'s band, the one the CLI and the dashboard's legacy section show, covered 0.957 and 0.959 against 0.95 on the two truths its basis can hold, and that is still tested. Its coverage on a truth that varies with age is still unmeasured (`PLAN_gam_production_wiring.md`).
+
+## Addendum 2026-12-29 — `hgam` 0.5.1 (ADR-270 amendment 1)
+- **2nd-order (NICE-TO-HAVE):** `cost_model.estimate_n_coef` counts one coefficient too many on very sparse grids where `hgam` 0.5.1, like `mgcv` 1.9.4, deletes a `ti()` column. It only feeds the estimate of run time and memory. Source: PR #292 review.

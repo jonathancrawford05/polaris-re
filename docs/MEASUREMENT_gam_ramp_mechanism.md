@@ -287,10 +287,10 @@ The quadratic report therefore duplicates already-committed figures rather than
 disclosing anything new (`DATA_LICENSING.md` §5c).
 
 <!-- measurement-provenance
-fingerprint: f9663aabc3880e3fe7995b45fc5d7b2faa17db6d8cc7eecac673fca87ba57731
-generated: 2026-10-10
+fingerprint: 672040b9af6c549559365fbd2ff1f8946d2851ba1f8c53ab320051a12f95e5df
+generated: 2026-12-29
 producer: src/polaris_re/analytics/experience_gam.py
 method: asserted
-head: a290801
-note: 2026-10-10 ADR-256: the only closure change is an added exception class (core/exceptions.py PolarisRankDeficiencyWarning) and a UserWarning emitted by the parity-stack fit when a design has an unidentified direction. The measured path (identified designs, no warning raised, no numeric code touched) is unchanged; not regenerated.
+head: 7a9596e
+note: 2026-12-29 ADR-272 amendment 1 (R2-a): the shared contract (cell columns, base rate, static-base guard, MISurface, MIProjection) moved from experience_gam.py to experience_contract.py. The syntax tree of every moved and remaining definition is identical but for docstrings and two names that lost an underscore, so the measured path is unchanged; not regenerated.
 -->

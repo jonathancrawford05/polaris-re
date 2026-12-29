@@ -376,7 +376,9 @@ by-amount pair `amount_exposed, death_amount`). For a Poisson/quasi-Poisson GAM 
 log-exposure offset the grouped likelihood equals the seriatim likelihood up to a constant, so
 grouping is **sufficiency, not compromise** — it collapses 10⁸–10⁹ policy-years to 10⁵–10⁶ cells
 and matches the shape public data (SOA ILEC) ships in. `aggregate_seriatim` folds a row-level
-extract into the same contract.
+extract into the same contract. The contract itself (columns, `attach_base_rate`, the static-base
+guard, `MISurface`, `MIProjection`) is in `analytics/experience_contract.py`, which fits nothing;
+`experience_gam.py` re-exports it (ADR-272).
 
 **Design anchors (carried through every tier).** (1) Model on the log-mortality scale, offset by
 the **static** select-and-ultimate base `q_base(x,d)` from `MortalityTable.get_qx_vector` (annual

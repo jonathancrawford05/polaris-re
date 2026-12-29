@@ -38,7 +38,7 @@ from typing import Final
 import numpy as np
 import polars as pl
 
-from polaris_re.analytics.experience_gam import COUNT_MEASURES
+from polaris_re.analytics.experience_contract import COUNT_MEASURES
 from polaris_re.analytics.experience_loaders import ILEC_2012_19_COLUMN_MAP, load_ilec
 from polaris_re.core.exceptions import PolarisValidationError
 from polaris_re.core.verification import (

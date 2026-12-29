@@ -113,4 +113,18 @@ Read at `6e6660b`. A row is one place outside the models that builds one or uses
 
 **C5 may miss its tolerance.** The deck asks for 1e-6 on a noiseless truth. The flat case is a straight line in year, which the penalties leave alone. The age-declining case is not exactly a straight line in age on the log scale: at the penalties' straight-line limit the improvement rate would be off by about 1e-5 at the deck's ages (arithmetic, not a fit). R2-b measures it. If it misses, change the deck's truth to one the model holds exactly; do not widen the tolerance to fit the result.
 
-**Next:** the maintainer's written go for R2; the first step is R2-a in ADR-272. S4 and S5 are registered and not started. S4 bears on C1: it is the check that would flag the sharp-truth misses of ADR-267, which the saturation flag does not see.
+**Next (as of 2026-12-28; the go came on 2026-12-29, below):** the maintainer's written go for R2; the first step is R2-a in ADR-272. S4 and S5 are registered and not started. S4 bears on C1: it is the check that would flag the sharp-truth misses of ADR-267, which the saturation flag does not see.
+
+## 2026-12-29 - R2 released; R2-a IMPLEMENTED (ADR-272 amendment 1)
+The maintainer gave the written go for R2-a to R2-f ("Yes", quoted with its question in the amendment). R3 still needs its own.
+
+| slice | what | status |
+|---|---|---|
+| R2-a | C7-C10 to `analytics/experience_contract.py`, no behaviour change | implemented, awaiting merge |
+| R2-b | `hgam` improvement model beside `TensorMIModel` on synthetic data; decides the default `k` | next, after R2-a merges |
+| R2-c | C3 `experience fit` | after the maintainer has chosen the default `k` |
+| R2-d | C1 and C5 | after R2-c |
+| R2-e | C2, C4; C11 and C12 go | after R2-d |
+| R2-f | C6, reports re-run by the maintainer | last |
+
+**For R2-b.** Write the bounds before the first run. The guard and the factor list are `assert_static_base` and `CANDIDATE_FACTORS` in the new module.
