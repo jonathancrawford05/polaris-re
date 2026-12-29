@@ -4151,8 +4151,8 @@ def experience_improvement_cmd(
         bool,
         typer.Option(
             "--bayesian/--frequentist",
-            help="Fit the Bayesian reduced-rank-GP surface (posterior credible "
-            "bands; enables --project-horizon) instead of --model.",
+            help="Fit the older Bayesian reduced-rank-GP surface (posterior credible "
+            "bands) instead of --model.",
         ),
     ] = False,
     model: Annotated[
@@ -4196,7 +4196,7 @@ def experience_improvement_cmd(
         typer.Option(
             "--project-horizon",
             help="Project MI this many years past the experience window "
-            "(requires --bayesian). 0 emits the in-window surface.",
+            "(not with --model legacy). 0 emits the in-window surface.",
             min=0,
         ),
     ] = 0,
@@ -4256,7 +4256,7 @@ def experience_improvement_cmd(
     hand-off that plugs straight into ``MortalityImprovement.apply_improvement``
     (``q(Y) = q(base)·Π(1-MI_x(y))``).
 
-    With ``--bayesian --project-horizon N`` the emitted scale is the CMI/MP-style
+    With ``--project-horizon N`` the emitted scale is the CMI/MP-style
     forward projection that mean-reverts to ``--long-term-rate``; otherwise it is
     the in-window fitted surface.
     """
@@ -4264,12 +4264,6 @@ def experience_improvement_cmd(
 
     if basis not in {"count", "amount"}:
         console.print(f"[red]Error:[/red] --basis must be 'count' or 'amount', got {basis!r}.")
-        raise typer.Exit(code=1)
-    if project_horizon > 0 and not bayesian:
-        console.print(
-            "[red]Error:[/red] --project-horizon requires --bayesian (only the "
-            "Bayesian surface carries the posterior anchor the projection needs)."
-        )
         raise typer.Exit(code=1)
     if bayesian and model is not None:
         console.print("[red]Error:[/red] give --model or --bayesian, not both.")
@@ -4280,6 +4274,9 @@ def experience_improvement_cmd(
         ks={"--age-k": age_k, "--year-k": year_k},
         dfs={"--age-df": age_df, "--year-df": year_df},
     )
+    if project_horizon > 0 and backend == "legacy":
+        console.print("[red]Error:[/red] --model legacy has no projection (--project-horizon).")
+        raise typer.Exit(code=1)
 
     from polaris_re.core.exceptions import PolarisComputationError, PolarisValidationError
 
@@ -4305,10 +4302,8 @@ def experience_improvement_cmd(
                         convergence_period=convergence_period,
                         credible_level=confidence_level,
                     )
-                    kind = f"projected +{project_horizon}y → {long_term_rate:+.2%}"
                 else:
                     surface = result.improvement_surface(credible_level=confidence_level)
-                    kind = "in-window surface"
             elif backend == "legacy":
                 from polaris_re.analytics.experience_gam import TensorMIModel
 
@@ -4320,7 +4315,6 @@ def experience_improvement_cmd(
                     age_varying=age_varying,
                 ).fit()
                 surface = result.improvement_surface(confidence_level=confidence_level)
-                kind = "in-window surface"
             else:
                 from polaris_re.analytics.experience_hgam import SplineSizes, fit_improvement
 
@@ -4330,8 +4324,15 @@ def experience_improvement_cmd(
                 margins = (min(default.interaction[0], age), min(default.interaction[1], year))
                 sizes = SplineSizes(age=age, year=year, interaction=margins)
                 result = fit_improvement(cells, basis=basis, age_varying=age_varying, sizes=sizes)
-                surface = result.improvement_surface(confidence_level=confidence_level)
-                kind = "in-window surface"
+                if project_horizon > 0:
+                    surface = result.project_improvement(
+                        project_horizon,
+                        long_term_rate,
+                        convergence_period=convergence_period,
+                        confidence_level=confidence_level,
+                    )
+                else:
+                    surface = result.improvement_surface(confidence_level=confidence_level)
         except (PolarisValidationError, PolarisComputationError, ImportError) as exc:
             # Escaped: the install message names the extra in square brackets.
             console.print(f"[red]Fit failed:[/red] {escape(str(exc))}")
@@ -4345,7 +4346,11 @@ def experience_improvement_cmd(
     _render_experience_mi(
         backend=backend,
         basis=basis,
-        kind=kind,
+        kind=(
+            f"projected +{project_horizon}y → {long_term_rate:+.2%}"
+            if project_horizon > 0
+            else "in-window surface"
+        ),
         overall_ae=result.overall_ae,
         dispersion=result.dispersion,
         n_cells=result.n_cells,
