@@ -26387,3 +26387,25 @@ The older model's error grows to 5 to 20 percentage points and its band holds th
 **The band is not a forecast interval.** It carries the uncertainty of the starting rate, and closes at the long-term rate because that is an assumption. That was so before this change. A projection with a prior on the trend is a separate feature (PRODUCT_DIRECTION, 2026-11-07).
 
 **Not measured:** the amount basis and real data, as in ADR-273.
+
+---
+
+## ADR-277: Slice R2-f, the diligence harness fits with `hgam` (PROPOSED)
+
+**Status:** PROPOSED 2026-12-29. No priced result changes (ADR-272, finding 1): the harness writes reports, and pricing reads none of them.
+
+**Decision.**
+1. `run_diligence` and `scripts/experience_diligence.py` fit with `fit_improvement` by default. `model="legacy"` (`--model legacy`) keeps `TensorMIModel`, with its five committed command lines, until R3.
+2. `--age-k`, `--year-k` and `--duration-k` are `hgam`'s upper limits. The `*_df` and `*_degree` settings belong to `legacy`. A setting that the chosen model would ignore is refused before the data is read.
+3. The report's `fit` block names the model. For `hgam` it holds the formula and the degrees of freedom each smooth used, in place of the spline settings and knots. The schema version stays 1, because nothing changes in a `legacy` report but the added `model`.
+4. The multi-year comparison uses one contrast over the whole window (`ImprovementFit.improvement_between`), so its band is the delta-method band of the window, as before.
+5. `--overdispersion auto` means the same rule: estimate the scale when the dispersion is above 1, and for amounts always. The older report says that scaling "touches the covariance only". That is not so for `hgam`, where the scale also sets how much is smoothed, so its report says that both the surface and the bands differ from a Poisson fit.
+6. The report warns when a smooth uses at least 95% of the freedom its limit allows (ADR-265's rule). It replaces the older warning about a large `year_df`, which was about an unpenalised spline.
+
+**The older model's path is unchanged.** The five committed command lines were run on made-up caches before and after this change, the insured ones with extra variation (dispersion 48 to 70). The reports are the same but for the `model` line and differences in rounding (1e-15 in a mix effect that is zero, and one twelfth digit). `docs/MEASUREMENT_experience_gam_hmd.md` and `..._ilec.md` are re-stamped as `asserted` on that ground, not re-run.
+
+**No new accuracy measurement.** The fit is the one measured in ADR-273 and ADR-275 (amendment 1), and this slice only calls it. Tests run the harness's made-up slowdown, speed-up and constant trend on `hgam` with the assertions written for the older model, unchanged.
+
+**What the real data will show is not known.** The maintainer re-runs the HMD and ILEC reports (`docs/RUNBOOK_experience_data_acquisition.md` §3). They may differ from the committed ones, because `hgam` chooses its flexibility and the older model had it fixed. The committed findings stay as a record of the older model (ADR-272, question 5). Whether new ILEC results are committed is still open.
+
+**Cost.** On made-up data of the ILEC runs' size: 13 seconds for 17,000 cells and 86 for 153,000, with 1 GB of memory, on four cores.

@@ -192,10 +192,10 @@ where SOA publishes its own expected deaths (see
 | No data files added | ✅ Findings only; the 1x1 files never left the maintainer's machine |
 
 <!-- measurement-provenance
-fingerprint: 068acd3d25f382ca98919654b68b70f9fc0f5650117d153109b0f6e28240e424
+fingerprint: 88d0c9a1754c9ff7e5034e1987b18c0ecd79a7959c141b8a2ac14e1d603ee68b
 generated: 2026-12-29
 producer: scripts/experience_diligence.py
 method: asserted
-head: 7a9596e
-note: 2026-12-29 ADR-272 amendment 1 (R2-a): the shared contract (cell columns, base rate, static-base guard, MISurface, MIProjection) moved from experience_gam.py to experience_contract.py. The syntax tree of every moved and remaining definition is identical but for docstrings and two names that lost an underscore, so the measured path is unchanged; not regenerated.
+head: fa75061
+note: not re-run. ADR-277 makes hgam the harness's default; these reports come from --model legacy, whose five command lines gave the same reports before and after on made-up caches, but for the added model line and rounding
 -->

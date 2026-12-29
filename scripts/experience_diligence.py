@@ -193,14 +193,31 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="START:END",
         help="Late comparison window. Default: last 10 observed years (or second half).",
     )
-    parser.add_argument("--age-df", type=int, default=6)
+    parser.add_argument(
+        "--model",
+        choices=("hgam", "legacy"),
+        default="hgam",
+        help=(
+            "hgam (default) chooses its own flexibility, up to --age-k, --year-k and "
+            "--duration-k. legacy is the older model, set by the --*-df and --*-degree flags; "
+            "every report committed before ADR-277 used it."
+        ),
+    )
+    parser.add_argument("--age-k", type=int, default=None, help="hgam: age limit (default 20).")
+    parser.add_argument(
+        "--year-k", type=int, default=None, help="hgam: calendar-year limit (default 7)."
+    )
+    parser.add_argument(
+        "--duration-k", type=int, default=None, help="hgam: duration limit (default 10)."
+    )
+    parser.add_argument("--age-df", type=int, default=None, help="legacy: spline df (default 6).")
     parser.add_argument(
         "--year-df",
         type=int,
-        default=4,
+        default=None,
         help=(
-            "Spline df for the calendar margin. A SHORT window cannot support a "
-            "large value: the ILEC 2012-2019 release is 8 years, and 4 there bends "
+            "legacy: spline df for the calendar margin (default 4). A SHORT window cannot "
+            "support a large value: the ILEC 2012-2019 release is 8 years, and 4 there bends "
             "at the boundary and spikes the terminal year. A margin carries "
             "df - degree interior knots, so df == degree is a global polynomial "
             "rather than a spline. To make the trend LESS flexible, lower "
@@ -210,9 +227,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--age-degree",
         type=int,
-        default=3,
+        default=None,
         help=(
-            "Polynomial degree of the attained-age margin. Rarely worth changing: "
+            "legacy (default 3): degree of the attained-age margin. Rarely worth changing: "
             "the age range is long (25-95) so the margin carries real interior "
             "knots and is a spline rather than a global polynomial. See "
             "--year-degree for the knob that matters on a short window."
@@ -221,9 +238,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--year-degree",
         type=int,
-        default=3,
+        default=None,
         help=(
-            "Polynomial degree of the calendar margin: 1 piecewise-linear, 3 cubic "
+            "legacy: polynomial degree of the calendar margin: 1 piecewise-linear, 3 cubic "
             "(default, and what every committed report used). THIS is the knob for "
             "a short window. With --year-df 1 --year-degree 1 the trend is a global "
             "straight line and fitted MI is constant in time by construction, which "
@@ -236,9 +253,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--duration-degree",
         type=int,
-        default=3,
+        default=None,
         help=(
-            "Polynomial degree of the duration smooth (ILEC only, and only when "
+            "legacy (default 3): degree of the duration smooth (ILEC only, and only when "
             "duration varies). Calendar-invariant by construction, so it cancels in "
             "the year-over-year contrast and cannot move fitted MI -- it changes "
             "which cells the tensor has to explain, not the improvement itself."
@@ -253,7 +270,8 @@ def build_parser() -> argparse.ArgumentParser:
             "auto (default) applies the quasi-Poisson covariance scaling whenever "
             "the Pearson dispersion exceeds 1. Real experience is never Poisson — "
             "HMD 1990-2019 comes back at phi=21.8, which would understate every "
-            "band by 4.7x. Scaling changes the covariance, never the surface."
+            "band by 4.7x. On legacy, scaling changes the covariance, never the surface; on hgam "
+            "it also smooths the surface more."
         ),
     )
     parser.add_argument(
@@ -279,7 +297,9 @@ def build_parser() -> argparse.ArgumentParser:
             "--duration-bands. Use fewer bands if n_strata_dropped is material."
         ),
     )
-    parser.add_argument("--duration-df", type=int, default=4)
+    parser.add_argument(
+        "--duration-df", type=int, default=None, help="legacy: spline df (default 4)."
+    )
     parser.add_argument(
         "--keep-unknown-uw-class",
         action="store_true",
@@ -319,6 +339,10 @@ def main(argv: list[str] | None = None) -> int:
     try:
         report = run_diligence(
             source=args.source,
+            model=args.model,
+            age_k=args.age_k,
+            year_k=args.year_k,
+            duration_k=args.duration_k,
             cache_dir=args.cache_dir,
             country=args.country,
             ilec_filename=args.ilec_file,

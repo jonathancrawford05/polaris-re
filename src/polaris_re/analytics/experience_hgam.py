@@ -41,6 +41,7 @@ from polaris_re.core.exceptions import PolarisComputationError, PolarisValidatio
 
 if TYPE_CHECKING:
     from polaris_re.gam.effects import ImprovementSurface
+    from polaris_re.gam.fit_report import SaturatedTerm
     from polaris_re.gam.hgam_adapter import GamFit
 
 __all__ = [
@@ -72,6 +73,17 @@ class SplineSizes:
     """Age and calendar-year margins of ``ti(attained_age, calendar_year)``."""
     duration: int = 10
 
+    @classmethod
+    def limited(
+        cls, *, age: int | None = None, year: int | None = None, duration: int | None = None
+    ) -> "SplineSizes":
+        """The defaults with some limits replaced. A smaller age or year limit also holds for that
+        margin of the interaction, or it would not limit the surface."""
+        d = cls()
+        age, year = age or d.age, year or d.year
+        margins = (min(d.interaction[0], age), min(d.interaction[1], year))
+        return cls(age, year, margins, duration or d.duration)
+
 
 @dataclass(frozen=True)
 class _Fitted:
@@ -92,6 +104,12 @@ class _Fitted:
     @property
     def n_cells(self) -> int:
         return self.frame.height
+
+    def smooth_use(self) -> "list[SaturatedTerm]":
+        """Degrees of freedom each smooth used, of those its limit allows."""
+        from polaris_re.gam.fit_report import term_saturation
+
+        return term_saturation(self.fit)
 
 
 @dataclass(frozen=True)
@@ -203,15 +221,26 @@ class ImprovementFit(_Fitted):
                 the observed range.
             confidence_level: two-sided level of the band.
         """
-        surface = self._surface(ages, years, confidence_level)
-        return MISurface(
-            ages=surface.ages.astype(np.int64),
-            years=surface.years.astype(np.int64),
-            mi_grid=surface.mi,
-            mi_lower=surface.mi_lower,
-            mi_upper=surface.mi_upper,
-            confidence_level=confidence_level,
+        return _as_mi_surface(self._surface(ages, years, confidence_level))
+
+    def improvement_between(
+        self, start_year: int, end_year: int, ages: np.ndarray, confidence_level: float = 0.95
+    ) -> MISurface:
+        """Total improvement from ``start_year`` to ``end_year`` as one step, so the band is the
+        delta-method band of the whole window. ``years`` holds ``end_year`` alone."""
+        if end_year <= start_year:
+            raise PolarisValidationError("improvement_between needs start_year < end_year.")
+        from polaris_re.gam.effects import improvement_surface
+
+        surface = improvement_surface(
+            self.fit,
+            self.frame,
+            ages=np.asarray(ages),
+            years=np.array([end_year]),
+            step=float(end_year - start_year),
+            level=confidence_level,
         )
+        return _as_mi_surface(surface)
 
     def project_improvement(
         self,
@@ -260,6 +289,17 @@ class ImprovementFit(_Fitted):
         return improvement_surface(
             self.fit, self.frame, ages=age_grid, years=year_grid[1:], level=level
         )
+
+
+def _as_mi_surface(surface: "ImprovementSurface") -> MISurface:
+    return MISurface(
+        ages=surface.ages.astype(np.int64),
+        years=surface.years.astype(np.int64),
+        mi_grid=surface.mi,
+        mi_lower=surface.mi_lower,
+        mi_upper=surface.mi_upper,
+        confidence_level=surface.level,
+    )
 
 
 _TAPERS: dict[str, Callable[[np.ndarray], np.ndarray]] = {

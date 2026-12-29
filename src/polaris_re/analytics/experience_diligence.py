@@ -6,8 +6,13 @@ tensor GAM exclusively against synthetic data with an *injected* surface, which
 proves the implementation recovers a surface it was handed and says nothing about
 whether it recovers real improvement from real experience. This module is the
 harness that closes that gap: it loads a local HMD or SOA-ILEC cache, fits
-``te(attained_age, calendar_year)``, and emits a **structured findings report**
+an age-by-calendar-year surface, and emits a **structured findings report**
 (JSON + Markdown) that can be committed on its own.
+
+The surface is fitted with ``hgam`` (:func:`~polaris_re.analytics.experience_hgam.fit_improvement`,
+ADR-277), which chooses its own flexibility up to a limit. ``model="legacy"`` fits the older
+:class:`~polaris_re.analytics.experience_gam.TensorMIModel`, whose flexibility is the ``*_df`` and
+``*_degree`` arguments; every report committed before ADR-277 used it.
 
 Three things are deliberate, because each is easy to get wrong in the flattering
 direction:
@@ -58,6 +63,7 @@ from polaris_re.analytics.experience_gam import (
     TensorMIModel,
     validate_spline_margin,
 )
+from polaris_re.analytics.experience_hgam import ImprovementFit, SplineSizes, fit_improvement
 from polaris_re.analytics.experience_loaders import (
     ILEC_2012_19_COLUMN_MAP,
     ILEC_COLUMN_MAP,
@@ -109,7 +115,10 @@ stack trace."""
 
 SCHEMA_VERSION = 1
 """Report schema version. Bump on any breaking change to :meth:`DiligenceReport.to_dict`
-so a committed finding stays interpretable against a later harness."""
+so a committed finding stays interpretable against a later harness.
+
+``fit.model`` says which model was fitted, and which spline keys ``fit`` holds. A report without it
+is older than ADR-277 and is ``legacy``."""
 
 REPORT_SIGNIFICANT_DIGITS = 12
 """Significant digits every float in the JSON report is rounded to.
@@ -639,7 +648,7 @@ def _verdict(delta: tuple[float, ...]) -> tuple[str, int]:
 
 
 def _window_mi(
-    result: MISurfaceResult,
+    result: MISurfaceResult | ImprovementFit,
     ages: np.ndarray,
     start_year: int,
     end_year: int,
@@ -654,12 +663,16 @@ def _window_mi(
     interval for the *window*, not a per-year one re-scaled; nothing is
     approximated. Annualising divides that log-change by the number of steps, a
     monotone transform, so the band's endpoints carry through.
+    :meth:`ImprovementFit.improvement_between` is the same contrast on an ``hgam`` fit.
     """
-    surface = result.improvement_surface(
-        ages=ages,
-        years=np.array([start_year, end_year], dtype=np.int64),
-        confidence_level=confidence_level,
-    )
+    if isinstance(result, ImprovementFit):
+        surface = result.improvement_between(start_year, end_year, ages, confidence_level)
+    else:
+        surface = result.improvement_surface(
+            ages=ages,
+            years=np.array([start_year, end_year], dtype=np.int64),
+            confidence_level=confidence_level,
+        )
     n_steps = end_year - start_year
 
     def annualise(grid: np.ndarray) -> tuple[float, ...]:
@@ -698,7 +711,7 @@ def default_windows(min_year: int, max_year: int) -> tuple[tuple[int, int], tupl
 
 
 def _compare_windows(
-    result: MISurfaceResult,
+    result: MISurfaceResult | ImprovementFit,
     ages: np.ndarray,
     early: tuple[int, int],
     late: tuple[int, int],
@@ -1400,9 +1413,46 @@ def _regroup(
     )
 
 
+_LEGACY_SPLINES = {
+    "age_df": 6,
+    "year_df": 4,
+    "age_degree": 3,
+    "year_degree": 3,
+    "duration_degree": 3,
+    "duration_df": 4,
+}
+"""The older model's spline settings and their defaults."""
+
+
+def _spline_settings(
+    model: str, ks: dict[str, int | None], splines: dict[str, int | None]
+) -> tuple[SplineSizes, dict[str, int]]:
+    """Both models' settings with the defaults filled in. A setting that ``model`` would ignore is
+    refused, and so is an unusable margin, before a 12 GB file is read."""
+    if model not in {"hgam", "legacy"}:
+        raise PolarisValidationError(f"model must be 'hgam' or 'legacy', got {model!r}.")
+    other = splines if model == "hgam" else ks
+    unused = [name for name, value in other.items() if value is not None]
+    if unused:
+        owner = "legacy" if model == "hgam" else "hgam"
+        raise PolarisValidationError(
+            f"{' and '.join(unused)} would have no effect on model={model!r}; "
+            f"use model={owner!r}, or leave out."
+        )
+    small = [name for name, value in ks.items() if value is not None and value < 3]
+    if small:
+        raise PolarisValidationError(f"{' and '.join(small)} must be 3 or more.")
+    chosen = {name: _LEGACY_SPLINES[name] if v is None else v for name, v in splines.items()}
+    for margin in ("age", "year", "duration"):
+        validate_spline_margin(margin, chosen[f"{margin}_df"], chosen[f"{margin}_degree"])
+    sizes = SplineSizes.limited(age=ks["age_k"], year=ks["year_k"], duration=ks["duration_k"])
+    return sizes, chosen
+
+
 def run_diligence(
     *,
     source: str,
+    model: str = "hgam",
     cache_dir: str | Path | None = None,
     country: str = "USA",
     ilec_filename: str | None = None,
@@ -1418,21 +1468,26 @@ def run_diligence(
     reference_ages: tuple[int, ...] = DEFAULT_REFERENCE_AGES,
     early_window: tuple[int, int] | None = None,
     late_window: tuple[int, int] | None = None,
-    age_df: int = 6,
-    year_df: int = 4,
-    age_degree: int = 3,
-    year_degree: int = 3,
-    duration_degree: int = 3,
+    age_k: int | None = None,
+    year_k: int | None = None,
+    duration_k: int | None = None,
+    age_df: int | None = None,
+    year_df: int | None = None,
+    age_degree: int | None = None,
+    year_degree: int | None = None,
+    duration_degree: int | None = None,
     confidence_level: float = 0.95,
     overdispersion: str = "auto",
     duration_band_edges: tuple[int, ...] | None = None,
-    duration_df: int = 4,
+    duration_df: int | None = None,
     keep_unknown_uw_class: bool = False,
 ) -> DiligenceReport:
     """Load a real experience cache, fit the tensor MI surface, and report findings.
 
     Args:
         source:            ``"hmd"`` (population) or ``"ilec"`` (insured).
+        model:             ``"hgam"`` (default) or ``"legacy"``, the older model with
+                           fixed-df splines that every report before ADR-277 used.
         cache_dir:         Cache root override; defaults to the loaders' resolution
                            order (``$POLARIS_EXPERIENCE_CACHE_DIR`` first).
         country:           HMD country code. Ignored for ILEC.
@@ -1455,12 +1510,18 @@ def run_diligence(
         early_window:      ``(start, end)`` for the early comparison window;
                            defaults via :func:`default_windows`.
         late_window:       ``(start, end)`` for the late window.
-        age_df/year_df:    Spline degrees of freedom for the tensor margins. A
+        age_k/year_k/duration_k: ``hgam``: upper limits on each smooth, 3 or more.
+                           The defaults are those of :class:`SplineSizes`. The data
+                           choose how much of each limit is used.
+        age_df/year_df:    ``legacy`` (defaults 6 and 4): spline degrees of freedom
+                           for the tensor margins. A
                            **short calendar window cannot support a large
                            ``year_df``** — the ILEC 2012-2019 release is 8 years,
                            and ``year_df=4`` there produced a visible boundary
                            spike in the terminal year. The report warns when
                            ``year_df`` is large relative to the observed years.
+        age_degree/year_degree/duration_degree: ``legacy`` (default 3): polynomial
+                           degree of each margin.
         confidence_level:  Two-sided level for the delta-method bands.
         duration_band_edges: Ascending start policy years for duration bands (e.g.
                            :data:`DEFAULT_DURATION_BAND_EDGES`). ``None`` (default)
@@ -1469,17 +1530,19 @@ def run_diligence(
                            ``duration_months`` would cost ~60x — see
                            :func:`band_duration_months` for why the representative
                            value must be a fixed constant.
-        duration_df:       Spline df for the duration smooth, used only when
-                           duration varies.
+        duration_df:       ``legacy`` (default 4): spline df for the duration
+                           smooth, used only when duration varies.
         overdispersion:    ``"auto"`` (default), ``"on"`` or ``"off"``. ``"auto"``
                            applies the quasi-Poisson covariance scaling whenever
                            the Pearson dispersion φ exceeds 1. Real grouped
                            experience is essentially never Poisson — HMD 1990-2019
                            came back at φ = 21.8, which understates every standard
                            error by √φ = 4.7x — and the bands are the part of the
-                           report a reader quotes. Scaling changes the covariance,
-                           never the coefficients, so the surface is identical
-                           either way.
+                           report a reader quotes. On ``legacy``, scaling changes
+                           the covariance and never the coefficients. On ``hgam``
+                           it also makes the smoothing penalties heavier, so the
+                           surface itself is smoother (ADR-275 amendment 1), and
+                           ``"auto"`` always estimates the scale for amounts.
         keep_unknown_uw_class: Keep ILEC ``uw_class == "U"`` rows (the missing-data
                            sentinel). Off by default — unknown underwriting is not
                            a stratum, and pooling it with underwritten business
@@ -1503,12 +1566,18 @@ def run_diligence(
         raise PolarisValidationError(
             f"overdispersion must be 'auto', 'on' or 'off', got {overdispersion!r}."
         )
-    # df >= degree, enforced here rather than several frames deep inside patsy as a
-    # bare ValueError. TensorMIModel raises the same message; this call keeps it at
-    # the CLI boundary so a bad flag fails before a 12 GB file is read.
-    validate_spline_margin("age", age_df, age_degree)
-    validate_spline_margin("year", year_df, year_degree)
-    validate_spline_margin("duration", duration_df, duration_degree)
+    sizes, splines = _spline_settings(
+        model,
+        {"age_k": age_k, "year_k": year_k, "duration_k": duration_k},
+        {
+            "age_df": age_df,
+            "year_df": year_df,
+            "age_degree": age_degree,
+            "year_degree": year_degree,
+            "duration_degree": duration_degree,
+            "duration_df": duration_df,
+        },
+    )
 
     exposure_col, deaths_col = COUNT_MEASURES if basis == "count" else AMOUNT_MEASURES
     expected_cols = (
@@ -1666,23 +1735,32 @@ def run_diligence(
         )
 
     # --- Fit --------------------------------------------------------------------
-    def _fit(overdispersed: bool | None) -> MISurfaceResult:
+    def _fit(overdispersed: bool | None) -> MISurfaceResult | ImprovementFit:
+        if model == "hgam":
+            return fit_improvement(
+                fit_cells, basis=basis, sizes=sizes, overdispersion=overdispersed
+            )
         return TensorMIModel(
             fit_cells,
             basis=basis,
-            age_df=age_df,
-            year_df=year_df,
-            duration_df=duration_df,
-            age_degree=age_degree,
-            year_degree=year_degree,
-            duration_degree=duration_degree,
             age_varying=True,
             overdispersion=overdispersed,
+            age_df=splines["age_df"],
+            year_df=splines["year_df"],
+            duration_df=splines["duration_df"],
+            age_degree=splines["age_degree"],
+            year_degree=splines["year_degree"],
+            duration_degree=splines["duration_degree"],
         ).fit()
 
     result = _fit(None if overdispersion == "auto" else overdispersion == "on")
     band_inflation = 1.0
-    if overdispersion == "auto" and not result.overdispersion_applied and result.dispersion > 1.0:
+    if (
+        model == "legacy"
+        and overdispersion == "auto"
+        and not result.overdispersion_applied
+        and result.dispersion > 1.0
+    ):
         # Real grouped experience is essentially never Poisson: HMD 1990-2019 came
         # back at phi = 21.8, which understates every standard error by sqrt(phi)
         # = 4.7x. Bands are the part of this report a reader will quote, so the
@@ -1839,9 +1917,9 @@ def run_diligence(
             f"singly for that reason."
         )
     n_years_observed = observed_max - observed_min + 1
-    if year_df >= n_years_observed / 2:
+    if model == "legacy" and splines["year_df"] >= n_years_observed / 2:
         caveats.append(
-            f"`year_df={year_df}` is large for the {n_years_observed} calendar years "
+            f"`year_df={splines['year_df']}` is large for the {n_years_observed} calendar years "
             f"observed. A flexible year spline over a short window bends at the "
             f"boundary, and the terminal-year improvement estimates are the first "
             f"thing to go — read them as artefacts, not experience, and re-run with "
@@ -1857,6 +1935,31 @@ def run_diligence(
             f"which is expected on real grouped data and is why the scaling is not "
             f"optional here."
         )
+    if isinstance(result, ImprovementFit):
+        terms = result.smooth_use()
+        smoothness: dict[str, JsonValue] = {
+            "formula": result.formula,
+            "edf": {t.label: t.edf for t in terms},
+        }
+        if result.overdispersion_applied:
+            caveats.append(
+                f"The model's scale was estimated from the data (quasi-Poisson; Pearson "
+                f"dispersion φ = {result.dispersion:.2f}). An estimated scale above 1 widens "
+                f"the bands and also smooths the surface more, so both differ from a "
+                f"plain-Poisson fit."
+            )
+        for term in terms:
+            if term.saturated:
+                caveats.append(
+                    f"`{term.label}` uses {term.edf:.1f} of the {term.n_coef} degrees of "
+                    f"freedom it can have, so its limit, and not the data, may be setting its "
+                    f"shape. Re-run with a larger limit (`--age-k`, `--year-k`, `--duration-k`) "
+                    f"before quoting it. A limit above the number of distinct values has no "
+                    f"effect."
+                )
+    else:
+        smoothness = {name: value for name, value in splines.items() if name != "duration_df"}
+        smoothness["interior_knots"] = {name: list(k) for name, k in result.knots.items()}
     caveats.append(
         "The base offset is estimated from these same cells, so `overall_ae` is ~1 "
         "by construction and is not an independent check on the level. The fitted "
@@ -1891,6 +1994,7 @@ def run_diligence(
         "deaths_in_no_exposure_cells": base.deaths_in_no_exposure_cells,
     }
     fit_info: dict[str, JsonValue] = {
+        "model": model,
         "basis": result.basis,
         "factors": list(result.factors),
         "age_varying": result.age_varying,
@@ -1900,17 +2004,12 @@ def run_diligence(
         "overdispersion_applied": result.overdispersion_applied,
         "observed_ages": list(result.observed_ages),
         "observed_years": list(result.observed_years),
-        "age_df": age_df,
-        "year_df": year_df,
-        "age_degree": age_degree,
-        "year_degree": year_degree,
-        "duration_degree": duration_degree,
-        "interior_knots": result.knots,
-        "n_years_observed": n_years_observed,
-        "band_inflation_from_overdispersion": band_inflation,
-        "confidence_level": confidence_level,
-        "reference_ages": list(ref_ages),
     }
+    fit_info |= smoothness
+    fit_info["n_years_observed"] = n_years_observed
+    if model == "legacy":
+        fit_info["band_inflation_from_overdispersion"] = band_inflation
+    fit_info |= {"confidence_level": confidence_level, "reference_ages": list(ref_ages)}
 
     return DiligenceReport(
         source=source,

@@ -96,23 +96,24 @@ git fetch origin && git checkout main
 
 # 1. Regenerate the RAW output only. Flags are from docs/measurements/README.md;
 #    they are not defaults, and running without them produces a spurious diff.
-uv run python scripts/experience_diligence.py --source hmd \
+#    --model legacy: these reports are from the older model (ADR-277).
+uv run python scripts/experience_diligence.py --model legacy --source hmd \
     --country USA --min-year 1990 --max-year 2019 \
     --markdown docs/measurements/experience_gam_hmd_usa.md \
     -o docs/measurements/experience_gam_hmd_usa.json
-uv run python scripts/experience_diligence.py --source hmd \
+uv run python scripts/experience_diligence.py --model legacy --source hmd \
     --country GBRTENW --min-year 1990 --max-year 2019 \
     --markdown docs/measurements/experience_gam_hmd_gbrtenw.md \
     -o docs/measurements/experience_gam_hmd_gbrtenw.json
 
-uv run python scripts/experience_diligence.py --source ilec --year-df 3 \
+uv run python scripts/experience_diligence.py --model legacy --source ilec --year-df 3 \
     --markdown docs/measurements/experience_gam_ilec.md \
     -o docs/measurements/experience_gam_ilec.json
-uv run python scripts/experience_diligence.py --source ilec --year-df 3 \
+uv run python scripts/experience_diligence.py --model legacy --source ilec --year-df 3 \
     --duration-bands \
     --markdown docs/measurements/experience_gam_ilec_duration_banded.md \
     -o docs/measurements/experience_gam_ilec_duration_banded.json
-uv run python scripts/experience_diligence.py --source ilec --year-df 2 \
+uv run python scripts/experience_diligence.py --model legacy --source ilec --year-df 2 \
     --year-degree 2 --duration-bands \
     --markdown docs/measurements/experience_gam_ilec_duration_banded_quadratic.md \
     -o docs/measurements/experience_gam_ilec_duration_banded_quadratic.json

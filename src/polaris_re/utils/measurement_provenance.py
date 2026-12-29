@@ -163,9 +163,9 @@ MANIFEST: tuple[MeasurementSource, ...] = (
             "TWO STEPS, and the first must NOT target this file. Regenerate the raw "
             "harness output (see docs/measurements/README.md for the exact flags): "
             "`--source ilec --year-df 3`, `--source ilec --year-df 3 --duration-bands`, "
-            "and `--source ilec --year-df 2 --year-degree 2 --duration-bands`, each "
-            "written into docs/measurements/. THEN check whether this document's "
-            "written reading still matches those numbers, and revise it if not."
+            "and `--source ilec --year-df 2 --year-degree 2 --duration-bands`, each with "
+            "`--model legacy` and written into docs/measurements/. THEN check whether this "
+            "document's written reading still matches those numbers, and revise it if not."
         ),
         requires_experience_cache=True,
         note=(
@@ -185,8 +185,8 @@ MANIFEST: tuple[MeasurementSource, ...] = (
             "harness output (see docs/measurements/README.md): "
             "`--source hmd --country USA --min-year 1990 --max-year 2019` and "
             "`--source hmd --country GBRTENW --min-year 1990 --max-year 2019`, each "
-            "written into docs/measurements/. THEN check whether this document's "
-            "written reading still matches those numbers, and revise it if not."
+            "with `--model legacy` and written into docs/measurements/. THEN check whether this "
+            "document's written reading still matches those numbers, and revise it if not."
         ),
         requires_experience_cache=True,
         note=(
