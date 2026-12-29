@@ -74,3 +74,43 @@ Built: `render_gam_section(cells, basis)` (amount basis: `death_amount`, `log_am
 **Maintainer questions (S3).** (i) The saturation flag is necessary-not-sufficient. *Recommended:* leave the 0.95 rule as is, and ask for a plan decision on either a basis-adequacy diagnostic (mgcv's `k-index` idea; a new construct, so it needs your go) or simply a larger default `ti` margin. (ii) Raise the page's default `ti` to `k=c(12,7)`? It removed every miss on the ten sharp-truth seeds but is post-hoc and slower; the smooth-truth D2 suite should be re-run first. *Recommended:* yes, as its own small change after the D2 suite is re-run with it (needs your go; I did not change the default). (iii) Amount basis: quasipoisson is the starting family; confirm that is what you want (a count-like Poisson on dollars would treat dollar deaths as exact counts: edf 12.0 vs 3.8 on the same draw). (iv) Real-data check: run the amount basis on one aggregated ILEC `amount_exposed`/`death_amount` cell and report the band widths. **Next:** R1 (docs only).
 
 **S3 maintainer answers (2026-11-10, PR #286 conversation).** (1) k-check: YES, registered as S4. (2) Dispersion: option C first, registered as S5 (report-only). (3) Core variables: age, duration, sex, smoker + calendar year and face band, not more granular. (4) Default `ti` margins: NOT changed now; the real fix is custom knot placement plus duplicated age/duration columns so `ti` knots differ from the `s()` knots (FUTURE in the plan). Cowork ILEC run sheet: written when S4/S5 are merged, so one run covers the amount basis, `ti` margins and both diagnostics; derived scalars only. Next session: R1 (docs only), per the plan order.
+
+## 2026-12-28 - R1 DONE (ADR-272, ACCEPTED; docs only)
+Read at `6e6660b`. A row is one place outside the models that builds one or uses something from `experience_gam.py`, plus the parts nothing calls. `PenalizedTensorMIModel` and its conformance files are left out: ADR-271 has since deleted them (PR #290), and no row or line number below changed. The maintainer accepted every row and all five recommendations of ADR-272 on 2026-12-28 ("Accept all five").
+
+**Counts: 6 migrate, 4 keep, 5 retire.** "Pricing-adjacent" means it writes a scale that `experience save` can store and `price --improvement-version` can then use. No row runs a fit inside a priced run.
+
+| row | caller | uses | decision | pricing-adjacent | pinned by |
+|---|---|---|---|---|---|
+| C1 | `polaris experience improvement` (`cli.py:4259`) | `TensorMIModel` | migrate | **yes** | `test_cli_experience.py` (flat MI recovered to 1e-9, long grid, ultimate rate) |
+| C2 | the same with `--bayesian`, `--project-horizon` (`cli.py:4244`) | `BayesianTensorMIModel` | migrate | **yes** | `test_cli_experience.py` (surface, projected grid), `test_experience_mi_custom_scale.py` |
+| C3 | `polaris experience fit` (`cli.py:4459`) | `ExperienceGAM` | migrate | no | `test_cli_experience.py` (factor ratio to 1e-3, effects CSV columns, amount basis) |
+| C4 | dashboard projection fan (`experience_improvement.py:425`) | `BayesianTensorMIModel` | migrate, with C2 | no | `test_dashboard_flows.py::test_bayesian_projection_path` |
+| C5 | recovery deck (`experience_validation.py:186`), run by `polaris benchmark` (packs `experience` and `full`, the default) and notebook 05 | `TensorMIModel` | migrate, with C1 | no | `test_experience_improvement_pack.py`, `test_statutory_deck_pack.py`, `test_cli_benchmark.py`, notebook 05's test |
+| C6 | diligence harness (`experience_diligence.py:1670`), run by `scripts/experience_diligence.py` | `TensorMIModel` | migrate, last | no | `test_experience_diligence.py` (78 tests); committed HMD and ILEC reports, read by notebook 06 |
+| C7 | base-rate step of the CLI (`cli.py:3998`) | `attach_base_rate` | keep | input to C1-C3 | `test_cli_experience.py` (table path) |
+| C8 | loaders (`experience_loaders.py:42`) | column constants | keep | no | `test_experience_loaders.py` |
+| C9 | plots (`viz/experience_plots.py:36`) | `MISurface`, `MIProjection` | keep | no | `test_experience_plots.py` |
+| C10 | ILEC trial (`scripts/gam_ilec_trial.py:41`) | `COUNT_MEASURES` | keep | no | `test_ilec_trial.py` |
+| C11 | dashboard legacy effects panel (`experience_improvement.py:176`) | `ExperienceGAM` | retire | no | `test_dashboard_flows.py` |
+| C12 | dashboard legacy surface, band width, CSV (`experience_improvement.py:177`) | `TensorMIModel` | retire | no | `test_dashboard_flows.py` |
+| C13 | `rpy2` oracle (`experience_oracle.py:186`) | `TensorMIModel`, `fitted_glm_arrays` | retire | no | `test_experience_oracle.py` |
+| C14 | none: exported from `analytics`, only its own tests use it | `HierarchicalMIModel` | retire | no | `test_experience_mi_hierarchical.py` |
+| C15 | none: only its own tests use it | `GAMFitResult.export_to_mortality_csv` | retire | no (would write a mortality table) | `test_experience_gam.py` |
+
+**Not callers.** `assumptions/improvement.py` and `gam/effects.py` name the older classes in docstrings only. Notebook 06 reads the committed JSON and fits nothing. `test_experience_gam_ramp_diagnostic.py` is a record of how `TensorMIModel` behaves (`MEASUREMENT_gam_ramp_mechanism.md`); it lives as long as the model, and so does `test_experience_mi_band_coverage.py` (ADR-271). The REST API and the MCP server reach no older model.
+
+**The pricing hand-off, and what pins it.** Fit (C1, C2) -> CUSTOM scale JSON -> `experience save` -> version store -> `load_improvement_version` in `pipeline.py` and `services/pricing.py`. Everything from the JSON on is independent of the fitter and stays: `test_experience_mi_custom_scale.py`, `test_cli_experience_versions.py`, `test_cli_config_improvement.py`, `test_pricing_improvement_version.py` and `TestVersionedImprovementSelector`. The five goldens select no version, so they check that nothing changes without one; they do not cover a fitted scale.
+
+**What `hgam` covers, by model** (0.5.0, read from its source and the adapter, not run):
+
+| older model | in `hgam` | not the same, or missing |
+|---|---|---|
+| `TensorMIModel` | `s(age) + s(year) + ti(age, year) + s(duration) + factors + offset(log_expected)`, poisson or quasipoisson; surface and band from `gam/effects.py`, whose `step=` also gives C6's multi-year windows | penalised, not fixed-df, so `--age-df`, `--year-df` and the `*_degree` flags have no direct equivalent (`k` is an upper limit); no static-base guard |
+| `ExperienceGAM` | the same without `year` | `partial_effects` are centred, while `all_effects` gives the A/E multiplier at reference values with the overall level included. The CLI's CSV can keep its meaning through `predict(se_fit=True)` at those values |
+| `BayesianTensorMIModel` | the same fit; `Vp` is a posterior covariance and `unconditional=True` adds smoothing-parameter uncertainty | smoothness is estimated, where the older model fixes its length scales; no projection function (ADR-272, finding 3) |
+| `HierarchicalMIModel` | `s(segment, bs="re") + s(segment, by=year, bs="re")` | variances by REML, not EM; no sum-to-zero constraint; no credibility table |
+
+**C5 may miss its tolerance.** The deck asks for 1e-6 on a noiseless truth. The flat case is a straight line in year, which the penalties leave alone. The age-declining case is not exactly a straight line in age on the log scale: at the penalties' straight-line limit the improvement rate would be off by about 1e-5 at the deck's ages (arithmetic, not a fit). R2-b measures it. If it misses, change the deck's truth to one the model holds exactly; do not widen the tolerance to fit the result.
+
+**Next:** the maintainer's written go for R2; the first step is R2-a in ADR-272. S4 and S5 are registered and not started. S4 bears on C1: it is the check that would flag the sharp-truth misses of ADR-267, which the saturation flag does not see.
