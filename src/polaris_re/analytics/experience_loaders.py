@@ -26,11 +26,12 @@ dependency-injected helper: it downloads to a cache directory and is never
 exercised in CI (the ``downloader`` is injectable so tests stub the transport).
 
 The canonical grouped-cell columns produced here (a subset of
-:data:`polaris_re.analytics.experience_gam.CANONICAL_KEY_COLUMNS` plus the measure
-pairs) feed :func:`~polaris_re.analytics.experience_gam.attach_base_rate` and the
-tensor MI models directly. ``sex``/``smoker`` are emitted as the Polaris enum
-*values* (``"M"``/``"F"``, ``"S"``/``"NS"``/``"U"``) so downstream base-rate
-lookups resolve without re-mapping.
+:data:`polaris_re.analytics.experience_contract.CANONICAL_KEY_COLUMNS` plus the
+measure pairs) feed
+:func:`~polaris_re.analytics.experience_contract.attach_base_rate` and the experience
+models directly. ``sex``/``smoker`` are emitted as the Polaris enum *values*
+(``"M"``/``"F"``, ``"S"``/``"NS"``/``"U"``) so downstream base-rate lookups resolve
+without re-mapping.
 """
 
 import os
@@ -39,7 +40,7 @@ from pathlib import Path
 
 import polars as pl
 
-from polaris_re.analytics.experience_gam import (
+from polaris_re.analytics.experience_contract import (
     AMOUNT_MEASURES,
     CANONICAL_KEY_COLUMNS,
     COUNT_MEASURES,

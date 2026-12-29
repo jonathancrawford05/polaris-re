@@ -21,6 +21,12 @@ from polaris_re.analytics.capital_base import (
     CapitalSchedule,
     capital_model_for,
 )
+from polaris_re.analytics.experience_contract import (
+    MIProjection,
+    MISurface,
+    aggregate_seriatim,
+    attach_base_rate,
+)
 from polaris_re.analytics.experience_diligence import (
     AEByYear,
     DiligenceReport,
@@ -42,13 +48,9 @@ from polaris_re.analytics.experience_gam import (
     GAMFitResult,
     HierarchicalMIModel,
     HierarchicalMISurfaceResult,
-    MIProjection,
-    MISurface,
     MISurfaceResult,
     SmoothEffect,
     TensorMIModel,
-    aggregate_seriatim,
-    attach_base_rate,
     mi_grid_axes,
     mi_surface_from_design,
 )

@@ -8,12 +8,12 @@ feature ranges or bands:
   :meth:`GAMFitResult.all_effects` (smooths as line + shaded band, factors as
   point + error bars).
 * :func:`plot_mi_surface` — 1-D slices of a fitted mortality-improvement
-  :class:`~polaris_re.analytics.experience_gam.MISurface` (MI vs calendar year
+  :class:`~polaris_re.analytics.experience_contract.MISurface` (MI vs calendar year
   for selected ages; MI vs age for selected years), each line + shaded band.
 * :func:`plot_mi_surface_bandwidth` — a band-*width* heatmap over the age-by-year
   grid, showing where the surface is well- vs poorly-identified.
 * :func:`plot_mi_projection` — a fan chart of a forward
-  :class:`~polaris_re.analytics.experience_gam.MIProjection` for one age, where
+  :class:`~polaris_re.analytics.experience_contract.MIProjection` for one age, where
   the band shape (widest at the join, narrowing to the long-term rate) is the
   point.
 
@@ -33,7 +33,7 @@ from typing import TYPE_CHECKING, Literal
 import numpy as np
 import polars as pl
 
-from polaris_re.analytics.experience_gam import MIProjection, MISurface
+from polaris_re.analytics.experience_contract import MIProjection, MISurface
 from polaris_re.core.exceptions import PolarisComputationError, PolarisValidationError
 
 if TYPE_CHECKING:
@@ -227,7 +227,7 @@ def plot_mi_surface(
 
     Args:
         surface: The fitted
-            :class:`~polaris_re.analytics.experience_gam.MISurface`.
+            :class:`~polaris_re.analytics.experience_contract.MISurface`.
         ages: Attained ages to slice on the left panel; defaults to the min,
             middle, and max fitted ages. Values not on the surface are ignored.
         years: Step-end calendar years to slice on the right panel; defaults to
@@ -320,7 +320,7 @@ def plot_mi_surface_bandwidth(
 
     Args:
         surface: The fitted
-            :class:`~polaris_re.analytics.experience_gam.MISurface`.
+            :class:`~polaris_re.analytics.experience_contract.MISurface`.
         title: Figure suptitle; a sensible default is used when ``None``.
 
     Returns:
@@ -362,7 +362,7 @@ def plot_mi_projection(
 
     Args:
         projection: The forward
-            :class:`~polaris_re.analytics.experience_gam.MIProjection`.
+            :class:`~polaris_re.analytics.experience_contract.MIProjection`.
         age: Attained age to chart; defaults to the middle projected age. Must
             be one of the projected ages.
         band_kind: Which band the projection carries; defaults to
