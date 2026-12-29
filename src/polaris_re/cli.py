@@ -61,7 +61,7 @@ if TYPE_CHECKING:
         GAMFitResult,
         MISurfaceResult,
     )
-    from polaris_re.analytics.experience_hgam import EffectsFit
+    from polaris_re.analytics.experience_hgam import EffectsFit, ImprovementFit
     from polaris_re.analytics.scenario import ScenarioAdjustment
     from polaris_re.assumptions.improvement import MortalityImprovement
     from polaris_re.assumptions.lapse import LapseAssumption
@@ -2711,7 +2711,7 @@ def benchmark_cmd(
                 "Which reference pack to run: 'full' (default — all categories), "
                 "'closed-form' (constant-force identities + textbook anchor), "
                 "'deck' (SOA Illustrative Life Table published-deck cases), or "
-                "'experience' (tensor MI GAM improvement-recovery identity)."
+                "'experience' (hgam improvement-recovery identity)."
             ),
         ),
     ] = "full",
@@ -2767,7 +2767,11 @@ def benchmark_cmd(
         transient=True,
     ) as progress:
         progress.add_task(f"Running the '{pack}' validation pack...", total=None)
-        report = builder()
+        try:
+            report = builder()
+        except ImportError as exc:  # the experience deck needs the hgam extra
+            console.print(f"[red]Error:[/red] {escape(str(exc))}")
+            raise typer.Exit(code=1) from exc
 
     table = Table(title=report.title, border_style="cyan")
     table.add_column("Case", style="bold")
@@ -4022,6 +4026,26 @@ def _attach_base_rate_for_experience(
         raise typer.Exit(code=1) from exc
 
 
+def _check_model_flags(
+    backend: str, *, ks: dict[str, int | None], dfs: dict[str, int | None]
+) -> None:
+    """Refuse an unknown ``--model``, and a spline flag that the chosen model would ignore."""
+    if backend not in {"hgam", "legacy", "bayesian"}:
+        console.print(
+            f"[red]Error:[/red] --model must be 'hgam' or 'legacy', got {escape(repr(backend))}."
+        )
+        raise typer.Exit(code=1)
+    if backend != "legacy" and any(v is not None for v in dfs.values()):
+        console.print(
+            f"[red]Error:[/red] {' and '.join(dfs)} belong to --model legacy. With hgam, "
+            f"{' and '.join(ks)} set upper limits and the fit decides how much to use."
+        )
+        raise typer.Exit(code=1)
+    if backend != "hgam" and any(v is not None for v in ks.values()):
+        console.print(f"[red]Error:[/red] {' and '.join(ks)} belong to --model hgam.")
+        raise typer.Exit(code=1)
+
+
 def _render_experience_mi(
     *,
     backend: str,
@@ -4128,17 +4152,38 @@ def experience_improvement_cmd(
         typer.Option(
             "--bayesian/--frequentist",
             help="Fit the Bayesian reduced-rank-GP surface (posterior credible "
-            "bands; enables --project-horizon) vs the frequentist tensor-spline.",
+            "bands; enables --project-horizon) instead of --model.",
         ),
     ] = False,
+    model: Annotated[
+        str | None,
+        typer.Option(
+            "--model",
+            help="'hgam' (penalised, REML; the default) or 'legacy' (the older fixed-df "
+            "tensor spline). Not with --bayesian.",
+            show_default=False,
+        ),
+    ] = None,
+    age_k: Annotated[
+        int | None,
+        typer.Option(
+            "--age-k", help="hgam: upper limit on the attained-age spline (default 20).", min=3
+        ),
+    ] = None,
+    year_k: Annotated[
+        int | None,
+        typer.Option(
+            "--year-k", help="hgam: upper limit on the calendar-year spline (default 7).", min=3
+        ),
+    ] = None,
     age_df: Annotated[
-        int,
-        typer.Option("--age-df", help="Frequentist attained-age spline df.", min=3),
-    ] = 6,
+        int | None,
+        typer.Option("--age-df", help="legacy: attained-age spline df (default 6).", min=3),
+    ] = None,
     year_df: Annotated[
-        int,
-        typer.Option("--year-df", help="Frequentist calendar-year spline df.", min=3),
-    ] = 4,
+        int | None,
+        typer.Option("--year-df", help="legacy: calendar-year spline df (default 4).", min=3),
+    ] = None,
     age_varying: Annotated[
         bool,
         typer.Option(
@@ -4204,8 +4249,9 @@ def experience_improvement_cmd(
     Fit an experience mortality-improvement surface and emit a MortalityImprovement.
 
     Reads grouped experience cells, attaches a static select-and-ultimate base
-    (Anchor 1), fits the tensor MI surface (frequentist tensor-spline by default,
-    or the Bayesian reduced-rank-GP with ``--bayesian``), and emits a data-driven
+    (Anchor 1), fits the MI surface (by REML with the ``hgam`` package, the ``hgam``
+    extra; ``--model legacy`` for the older tensor spline, ``--bayesian`` for the
+    reduced-rank GP), and emits a data-driven
     ``ImprovementScale.CUSTOM`` mortality-improvement scale — the auditable A4'
     hand-off that plugs straight into ``MortalityImprovement.apply_improvement``
     (``q(Y) = q(base)·Π(1-MI_x(y))``).
@@ -4225,16 +4271,25 @@ def experience_improvement_cmd(
             "Bayesian surface carries the posterior anchor the projection needs)."
         )
         raise typer.Exit(code=1)
+    if bayesian and model is not None:
+        console.print("[red]Error:[/red] give --model or --bayesian, not both.")
+        raise typer.Exit(code=1)
+    backend = "bayesian" if bayesian else model or "hgam"
+    _check_model_flags(
+        backend,
+        ks={"--age-k": age_k, "--year-k": year_k},
+        dfs={"--age-df": age_df, "--year-df": year_df},
+    )
 
     from polaris_re.core.exceptions import PolarisComputationError, PolarisValidationError
 
     cells = _load_experience_cells(experience)
     cells = _attach_base_rate_for_experience(cells, table, data_dir, default_smoker)
 
-    # The two backends return distinct result/surface types that share the
+    # The backends return distinct result/surface types that share the
     # duck-typed interface the renderer and to_mortality_improvement consume;
     # the union annotations let mypy narrow each branch to its concrete type.
-    result: MISurfaceResult | BayesianMISurfaceResult
+    result: ImprovementFit | MISurfaceResult | BayesianMISurfaceResult
     surface: MISurface | MIProjection
     with Progress(SpinnerColumn(), TextColumn("[progress.description]{task.description}")) as prog:
         prog.add_task("Fitting mortality-improvement surface...", total=None)
@@ -4254,20 +4309,32 @@ def experience_improvement_cmd(
                 else:
                     surface = result.improvement_surface(credible_level=confidence_level)
                     kind = "in-window surface"
-            else:
+            elif backend == "legacy":
                 from polaris_re.analytics.experience_gam import TensorMIModel
 
                 result = TensorMIModel(
                     cells,
                     basis=basis,
-                    age_df=age_df,
-                    year_df=year_df,
+                    age_df=age_df or 6,
+                    year_df=year_df or 4,
                     age_varying=age_varying,
                 ).fit()
                 surface = result.improvement_surface(confidence_level=confidence_level)
                 kind = "in-window surface"
-        except (PolarisValidationError, PolarisComputationError) as exc:
-            console.print(f"[red]Fit failed:[/red] {exc}")
+            else:
+                from polaris_re.analytics.experience_hgam import SplineSizes, fit_improvement
+
+                default = SplineSizes()
+                age, year = age_k or default.age, year_k or default.year
+                # A smaller limit also holds for the interaction, or it would not limit the surface.
+                margins = (min(default.interaction[0], age), min(default.interaction[1], year))
+                sizes = SplineSizes(age=age, year=year, interaction=margins)
+                result = fit_improvement(cells, basis=basis, age_varying=age_varying, sizes=sizes)
+                surface = result.improvement_surface(confidence_level=confidence_level)
+                kind = "in-window surface"
+        except (PolarisValidationError, PolarisComputationError, ImportError) as exc:
+            # Escaped: the install message names the extra in square brackets.
+            console.print(f"[red]Fit failed:[/red] {escape(str(exc))}")
             raise typer.Exit(code=1) from exc
 
     if ultimate_rate is not None:
@@ -4276,7 +4343,7 @@ def experience_improvement_cmd(
         improvement = surface.to_mortality_improvement()
 
     _render_experience_mi(
-        backend="bayesian" if bayesian else "frequentist",
+        backend=backend,
         basis=basis,
         kind=kind,
         overall_ae=result.overall_ae,
@@ -4468,18 +4535,11 @@ def experience_fit_cmd(
     if basis not in {"count", "amount"}:
         console.print(f"[red]Error:[/red] --basis must be 'count' or 'amount', got {basis!r}.")
         raise typer.Exit(code=1)
-    if model not in {"hgam", "legacy"}:
-        console.print(f"[red]Error:[/red] --model must be 'hgam' or 'legacy', got {model!r}.")
-        raise typer.Exit(code=1)
-    if model == "hgam" and (age_df is not None or duration_df is not None):
-        console.print(
-            "[red]Error:[/red] --age-df and --duration-df belong to --model legacy. With hgam, "
-            "--age-k and --duration-k set upper limits and the fit decides how much to use."
-        )
-        raise typer.Exit(code=1)
-    if model == "legacy" and (age_k is not None or duration_k is not None):
-        console.print("[red]Error:[/red] --age-k and --duration-k belong to --model hgam.")
-        raise typer.Exit(code=1)
+    _check_model_flags(
+        "" if model == "bayesian" else model,
+        ks={"--age-k": age_k, "--duration-k": duration_k},
+        dfs={"--age-df": age_df, "--duration-df": duration_df},
+    )
 
     from polaris_re.core.exceptions import PolarisComputationError, PolarisValidationError
 

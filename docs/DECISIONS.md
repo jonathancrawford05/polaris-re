@@ -26155,3 +26155,24 @@ R2-a moves C7-C10 to `analytics/experience_contract.py`: the cell columns and me
 5. **A defect goes with the move.** The older model takes a factor's most common level as its reference, and with a tie the choice changes from run to run, and every age and duration effect with it: 0.935 to 0.952 for one age effect on the same made-up cells. `fit_effects` takes the first of equals in sorted order. The older model is left as it is: changing it would trip the stamps of three measurement documents.
 
 **Not measured:** the amount basis, real data, and factors other than by an exact test without noise.
+
+---
+
+## ADR-275: Slice R2-d, `polaris experience improvement` and the recovery deck fit with `hgam` (PROPOSED)
+
+**Status:** PROPOSED 2026-12-29. No priced result changes: pricing reads a stored scale by version id and never fits (ADR-272, finding 1). A new number reaches pricing only when someone fits, saves and selects a new version.
+
+**Decision.**
+1. `polaris experience improvement` fits with `fit_improvement` (`analytics/experience_hgam.py`), at the sizes the maintainer chose in ADR-273. The surface, the emitted CUSTOM scale and the files keep their format. The summary's "Backend" row names the model that ran: `hgam`, `legacy` or `bayesian`.
+2. `--model legacy` fits the older `TensorMIModel` until R3's removal decision. `--age-df` and `--year-df` apply only there and are refused otherwise. `--age-k` and `--year-k` are the new upper limits; a limit below the interaction's own (12, 7) also lowers that, or it would not limit the surface.
+3. `--bayesian` is unchanged and moves in R2-e. It refuses `--model` and the spline flags, which it used to ignore without a word.
+4. The recovery deck of `polaris benchmark` tests the model that is shipped, so it moves too. The command, whose default pack is `full`, now needs the `hgam` extra (ADR-272, question 1) and says how to install it.
+
+**The deck's truth changes and its tolerance does not.** The age-declining truth was straight in age for `MI`. It is now straight in age for `log(1 - MI)`, with the same endpoints: 2.0% at 40 and 0.5% at 85. The model works on that scale, and its penalty is on curvature. It leaves a straight line alone and bends the old truth by 4.0e-5 with every size tried (ADR-273), which is how a penalised fit works and not an error. The old and the new truth differ by at most 0.003 percentage points. Three expected values in `test_agevarying_target_shape` change with it, computed in the test as a geometric mean of the endpoints and not taken from the code. The tolerance stays 1e-6, and the tests on the whole surface stay at 1e-9.
+
+**Parity comparison** in the sense of ADR-193, closed-form truth and not `mgcv`: the largest residual over the whole surface is 6e-14 for the flat truth and 5e-13 for the age-declining one.
+
+**What users will see.** Rates differ from the older model's by 0.8 to 1.6 percentage points RMS on made-up data of 50,000 exposure a cell, and by up to 30 at sparse edges, where the older model is far from the truth (ADR-273). A basis saved earlier is untouched. QUICKSTART says to note which model a saved basis came from.
+
+**Not measured:** the amount basis and real data (ADR-273, "Limits").
+

@@ -83,7 +83,7 @@ class ValidationCategory(StrEnum):
       modelling-convention tolerance.
     * ``STATUTORY_DECK`` — reserved for later slices: a published regulatory
       worked example (e.g. a VM-20 reserve deck).
-    * ``EXPERIENCE_IMPROVEMENT`` — a *recovery identity*: the tensor
+    * ``EXPERIENCE_IMPROVEMENT`` — a *recovery identity*: the
       mortality-improvement GAM recovers a known injected improvement surface
       from grouped, ILEC-shaped experience (the A4' experience-analysis analogue
       of the parametric whole-life deck).
@@ -746,10 +746,10 @@ def run_full_validation_pack() -> ValidationReport:
     experience-analysis improvement-recovery (A4') packs so the CLI / notebook
     slices render a single pass/fail table across all reference categories.
 
-    The experience deck is imported lazily: it fits the tensor MI GAM, which
-    needs the ``[ml]`` extra (statsmodels). Keeping the import here (not at module
-    top) means ``validation`` still imports without ``[ml]`` for the pricing-only
-    packs; ``benchmark full`` / ``benchmark experience`` require ``[ml]``.
+    The experience deck is imported lazily: it fits the improvement GAM, which
+    needs the ``[hgam]`` extra (ADR-272). Keeping the import here (not at module
+    top) means ``validation`` still imports without it for the pricing-only
+    packs; ``benchmark full`` / ``benchmark experience`` require ``[hgam]``.
     """
     from polaris_re.analytics.experience_validation import (
         run_experience_improvement_benchmarks,
