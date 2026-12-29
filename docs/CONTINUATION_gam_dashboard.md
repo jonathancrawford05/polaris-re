@@ -127,7 +127,7 @@ The maintainer gave the written go for R2-a to R2-f ("Yes", quoted with its ques
 | R2-e | C2, C4; C11 and C12 go | implemented (ADR-276, PROPOSED), awaiting merge |
 | R2-f | C6, reports re-run by the maintainer | next, last |
 
-**R2-b, result (ADR-273).** `fit_improvement` in `analytics/experience_hgam.py` returns an `MISurface`; nothing calls it yet. On 160 made-up draws with bounds fixed beforehand it is 3.1 to 6.8 times more accurate than `TensorMIModel`. The dashboard's sizes (8 / 5 / `ti` 5, 5) miss the coverage bound in 3 of 8 cases, and 20 / 7 / (12, 7) in none.
+**R2-b, result (ADR-273).** `fit_improvement` in `analytics/experience_hgam.py` returns an `MISurface`; R2-d is its first caller. On 160 made-up draws with bounds fixed beforehand it is 3.1 to 6.8 times more accurate than `TensorMIModel`. The dashboard's sizes (8 / 5 / `ti` 5, 5) miss the coverage bound in 3 of 8 cases, and 20 / 7 / (12, 7) in none.
 
 **Maintainer question (R2-b), ANSWERED 2026-12-29:** which sizes should `fit_improvement` use by default? "The larger k", that is 20 / 7 / (12, 7).
 
