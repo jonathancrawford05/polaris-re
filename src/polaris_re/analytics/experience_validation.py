@@ -47,6 +47,7 @@ literal calendar years (no wall-clock read — ADR-074). ADR-150.
 import tempfile
 from collections.abc import Callable
 from pathlib import Path
+from typing import Final
 
 import numpy as np
 import polars as pl
@@ -57,6 +58,11 @@ from polaris_re.analytics.validation import (
     ValidationCategory,
     ValidationReport,
     ValidationResult,
+)
+from polaris_re.core.verification import (
+    ComparedQuantity,
+    ComparisonProvenance,
+    VerificationClaim,
 )
 
 __all__ = [
@@ -104,6 +110,22 @@ _RATIONALE = (
     "Improvement constant across calendar years and log(1 - MI) linear in age => the "
     "smoothing penalties leave the target alone; recovery is "
     "numerical (observed residual < 1e-11). atol=1e-6 guards platform BLAS variation."
+)
+
+RECOVERY_CLAIM: Final = VerificationClaim(
+    claim=(
+        "The deck computes MI_x(y) from the injected closed form; fit_improvement (hgam) computes "
+        "it from the expected deaths that form implies; compared at every age and year. "
+        "Closed-form truth recovery, not mgcv parity."
+    ),
+    quantities=(
+        ComparedQuantity(
+            quantity="residual",
+            left_producer="experience_validation injected MI(x)",
+            right_producer="experience_hgam.fit_improvement on expected deaths",
+            provenance=ComparisonProvenance.INDEPENDENT,
+        ),
+    ),
 )
 
 

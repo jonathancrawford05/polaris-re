@@ -26170,7 +26170,13 @@ R2-a moves C7-C10 to `analytics/experience_contract.py`: the cell columns and me
 
 **The deck's truth changes and its tolerance does not.** The age-declining truth was straight in age for `MI`. It is now straight in age for `log(1 - MI)`, with the same endpoints: 2.0% at 40 and 0.5% at 85. The model works on that scale, and its penalty is on curvature. It leaves a straight line alone and bends the old truth by 4.0e-5 with every size tried (ADR-273), which is how a penalised fit works and not an error. The old and the new truth differ by at most 0.003 percentage points. Three expected values in `test_agevarying_target_shape` change with it, computed in the test as a geometric mean of the endpoints and not taken from the code. The tolerance stays 1e-6, and the tests on the whole surface stay at 1e-9.
 
-**Parity comparison** in the sense of ADR-193, closed-form truth and not `mgcv`: the largest residual over the whole surface is 6e-14 for the flat truth and 5e-13 for the age-declining one.
+**Parity comparison** — independently produced on both sides: `residual`.
+
+*Claim:* The deck computes MI_x(y) from the injected closed form; fit_improvement (hgam) computes it from the expected deaths that form implies; compared at every age and year. Closed-form truth recovery, not mgcv parity.
+
+| quantity | left producer | right producer | provenance | parity evidence |
+|---|---|---|---|---|
+| `residual` | experience_validation injected MI(x) | experience_hgam.fit_improvement on expected deaths | INDEPENDENT | yes | (derived from `RECOVERY_CLAIM`; closed-form truth, not `mgcv` parity.) The largest residual over the whole surface is 6e-14 for the flat truth and 5e-13 for the age-declining one.
 
 **What users will see.** Rates differ from the older model's by 0.8 to 1.6 percentage points RMS on made-up data of 50,000 exposure a cell, and by up to 30 at sparse edges, where the older model is far from the truth (ADR-273). A basis saved earlier is untouched. QUICKSTART says to note which model a saved basis came from.
 
