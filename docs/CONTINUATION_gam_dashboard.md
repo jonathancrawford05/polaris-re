@@ -120,11 +120,17 @@ The maintainer gave the written go for R2-a to R2-f ("Yes", quoted with its ques
 
 | slice | what | status |
 |---|---|---|
-| R2-a | C7-C10 to `analytics/experience_contract.py`, no behaviour change | implemented, awaiting merge |
-| R2-b | `hgam` improvement model beside `TensorMIModel` on synthetic data; decides the default `k` | next, after R2-a merges |
+| R2-a | C7-C10 to `analytics/experience_contract.py`, no behaviour change | merged 2026-12-29 (PR #293) |
+| R2-b | `hgam` improvement model beside `TensorMIModel` on synthetic data; decides the default `k` | implemented (ADR-273, PROPOSED), awaiting merge and the choice of `k` |
 | R2-c | C3 `experience fit` | after the maintainer has chosen the default `k` |
 | R2-d | C1 and C5 | after R2-c |
 | R2-e | C2, C4; C11 and C12 go | after R2-d |
 | R2-f | C6, reports re-run by the maintainer | last |
 
-**For R2-b.** Write the bounds before the first run. The guard and the factor list are `assert_static_base` and `CANDIDATE_FACTORS` in the new module.
+**R2-b, result (ADR-273).** `fit_improvement` in `analytics/experience_hgam.py` returns an `MISurface`; nothing calls it yet. On 160 made-up draws with bounds fixed beforehand it is 3.1 to 6.8 times more accurate than `TensorMIModel`. The dashboard's sizes (8 / 5 / `ti` 5, 5) miss the coverage bound in 3 of 8 cases, and 20 / 7 / (12, 7) in none.
+
+**Maintainer question (R2-b).** Which sizes should `fit_improvement` use by default? *Recommended:* 20 / 7 / (12, 7). R2-c needs the answer.
+
+**For R2-c, found on the way (on `main`, not new).** The older models choose a factor's reference level as the most common one and break ties in an order that `polars` does not fix. With tied cell counts `ExperienceGAM.all_effects`, and so `polaris experience fit`, gives a different level from run to run: 0.935 to 0.952 for one age effect on made-up data. The replacement needs a fixed rule. Improvement surfaces are not affected beyond rounding, because the reference cancels.
+
+**For R2-d.** The recovery deck's age-declining truth needs to be straight on the log scale (ADR-273); its tolerance stays.

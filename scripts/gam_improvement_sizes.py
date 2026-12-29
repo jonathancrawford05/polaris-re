@@ -5,7 +5,8 @@ Made-up data with a known improvement ``MI_x(y)``. The older ``TensorMIModel`` a
 model at four settings are fitted to the same draws and each is compared with the truth. The
 settings, draws, bounds and rule below were committed before the first run. A miss is a result.
 
-    uv run python scripts/gam_improvement_sizes.py            # about two minutes on four cores
+    uv run python scripts/gam_improvement_sizes.py            # under a minute on four cores
+    uv run python scripts/gam_improvement_sizes.py --deck     # the recovery deck, without noise
 """
 
 import argparse
@@ -200,15 +201,54 @@ def summarise(draws: list[dict[str, dict[str, float]]], model: str) -> dict[str,
     }
 
 
+def recovery_deck() -> None:
+    """The truths of ``polaris benchmark``'s recovery deck, without noise (not pre-registered).
+
+    The deck's own tolerance is 1e-6. Its age-declining truth is straight in age for ``MI``; the
+    last row is the same truth made straight for ``log(1 - MI)``, which is what a penalty keeps.
+    """
+    ages, years = np.arange(40, 86), np.arange(2005, 2021)
+    age, year = (g.ravel().astype(np.float64) for g in np.meshgrid(ages, years, indexing="ij"))
+    q_base = 0.0007 + 0.00005 * 10.0 ** (0.04 * age)
+    share = (age - 40.0) / 45.0
+    ends = np.log1p(-np.array([0.020, 0.005], dtype=np.float64))
+    truths = {
+        "flat": np.full(age.shape, 0.015, dtype=np.float64),
+        "age-declining, as in the deck": 0.020 - 0.015 * share,
+        "age-declining, straight on the log scale": -np.expm1(
+            ends[0] + (ends[1] - ends[0]) * share
+        ),
+    }
+    print("| truth | setting | largest error in MI |\n|---|---|---|")
+    for name, mi in truths.items():
+        cells = pl.DataFrame(
+            {
+                "attained_age": age.astype(np.int64),
+                "calendar_year": year.astype(np.int64),
+                "central_exposure": np.full(age.shape, 1.0e5, dtype=np.float64),
+                "death_count": 1.0e5 * q_base * (1.0 - mi) ** (year - 2005.0),
+                "q_base": q_base,
+            }
+        )
+        for setting, sizes in SETTINGS.items():
+            fitted = fit_improvement(cells, sizes=sizes).improvement_surface()
+            error = np.max(np.abs(fitted.mi_grid - mi.reshape(ages.size, -1)[:, 1:]))
+            print(f"| {name} | {setting} | {error:.1e} |")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n", maxsplit=1)[0])
     parser.add_argument("--workers", type=int, default=os.cpu_count())
-    workers = parser.parse_args().workers
+    parser.add_argument("--deck", action="store_true", help="only the recovery deck")
+    args = parser.parse_args()
+    if args.deck:
+        recovery_deck()
+        return
     cases = [(t, e, s) for t in TRUTHS for e in EXPOSURES for s in SEEDS]
     # One thread a worker. Spawned workers import NumPy afresh, so they see this.
     for var in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "POLARS_MAX_THREADS"):
         os.environ[var] = "1"
-    with ProcessPoolExecutor(workers, multiprocessing.get_context("spawn")) as pool:
+    with ProcessPoolExecutor(args.workers, multiprocessing.get_context("spawn")) as pool:
         results = dict(zip(cases, pool.map(measure, cases, chunksize=4), strict=True))
 
     print(evidence_markdown(CLAIM))

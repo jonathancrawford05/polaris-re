@@ -26052,7 +26052,7 @@ R2-a moves C7-C10 to `analytics/experience_contract.py`: the cell columns and me
 - No fit failed, and no fit was off by more than 4.5 standard errors anywhere.
 - **Shipped numbers will move.** The two models differ by 0.8 to 1.6 percentage points RMS and by up to 30 points at the edge of the peaked data, where `TensorMIModel` is far from the truth.
 
-**The recovery deck of `polaris benchmark` (C5), without noise.** Flat: recovered to 1e-13. Its age-declining truth misses the deck's 1e-6 by the same 4.0e-5 with A and with D, because it is not a straight line in age on the log scale, as ADR-272 expected. The same truth made straight on that scale is held to 5e-12. So R2-d should change the deck's truth and keep its tolerance.
+**The recovery deck of `polaris benchmark` (C5), without noise** (`--deck`; not pre-registered). Flat: recovered to 4e-12. Its age-declining truth misses the deck's 1e-6 by the same 4.0e-5 with every setting, because it is not a straight line in age on the log scale, as ADR-272 expected. The same truth made straight on that scale is held to 6e-12. So R2-d should change the deck's truth and keep its tolerance.
 
 **Recommendation (for the maintainer):** D as the default for `fit_improvement`, and so for R2-c to R2-f. It costs 0.4 s a fit here against 0.1 s, and a `k` above the number of distinct ages or years is capped. The code still carries A until that is decided. Whether the dashboard's own default formula follows is a separate question, because ADR-267 left it unchanged on the maintainer's word.
 
