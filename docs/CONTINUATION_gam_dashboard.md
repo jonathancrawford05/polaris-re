@@ -121,7 +121,7 @@ The maintainer gave the written go for R2-a to R2-f ("Yes", quoted with its ques
 | slice | what | status |
 |---|---|---|
 | R2-a | C7-C10 to `analytics/experience_contract.py`, no behaviour change | merged 2026-12-29 (PR #293) |
-| R2-b | `hgam` improvement model beside `TensorMIModel` on synthetic data; decides the default `k` | implemented (ADR-273), default `k` decided, awaiting merge |
+| R2-b | `hgam` improvement model beside `TensorMIModel` on synthetic data; decides the default `k` | implemented (ADR-273 ACCEPTED, default `k` decided), awaiting merge (PR #294) |
 | R2-c | C3 `experience fit` | implemented (ADR-274, PROPOSED), awaiting merge |
 | R2-d | C1 and C5 | next, after R2-c merges |
 | R2-e | C2, C4; C11 and C12 go | after R2-d |

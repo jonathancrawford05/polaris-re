@@ -133,11 +133,8 @@ def test_overdispersion_widens_the_band() -> None:
     scaled = fit_improvement(cells, sizes=SMALL, overdispersion=True)
     assert not poisson.overdispersion_applied and scaled.overdispersion_applied
     assert scaled.dispersion > 5.0
-    width = [
-        float(np.mean(f.improvement_surface().mi_upper - f.improvement_surface().mi_lower))
-        for f in (poisson, scaled)
-    ]
-    assert width[1] > width[0]
+    narrow, wide = (fit.improvement_surface() for fit in (poisson, scaled))
+    assert np.mean(wide.mi_upper - wide.mi_lower) > np.mean(narrow.mi_upper - narrow.mi_lower)
 
 
 def test_the_amount_basis_reads_its_own_columns_and_estimates_the_scale() -> None:

@@ -25983,9 +25983,9 @@ R2-a moves C7-C10 to `analytics/experience_contract.py`: the cell columns and me
 
 ---
 
-## ADR-273: Slice R2-b, the improvement model on `hgam` and its default spline sizes (PROPOSED)
+## ADR-273: Slice R2-b, the improvement model on `hgam` and its default spline sizes (ACCEPTED)
 
-**Status:** PROPOSED 2026-12-29. The default was the maintainer's decision and is made: asked the same day which `k` to use, setting D ("The larger k") or the dashboard's, they answered "The larger k". No command, dashboard page or default changes here, and no pricing path is touched.
+**Status:** ACCEPTED 2026-12-29 (proposed the same day). Asked in the working conversation whether to record that they accept this ADR and the changed import test in PR #294, the maintainer answered "Accept both". The import test is `test_only_the_adapter_imports_hgam_and_only_two_callers_import_the_gam_package`: ADR-268's boundary now lets one module of `analytics`, `experience_hgam.py`, use `polaris_re.gam`, inside its functions only. The default was the maintainer's decision too: asked the same day which `k` to use, setting D ("The larger k") or the dashboard's, they answered "The larger k". No command, dashboard page or default changes here, and no pricing path is touched.
 
 **What is added.** `analytics/experience_hgam.py`: `fit_improvement(cells)` fits the improvement model by REML through the adapter and returns an `MISurface`, as `TensorMIModel` does. It carries over what ADR-272 lists: the static-base guard, the refusal of cells with no expected deaths, an error when the fit has not converged, an age grid without gaps, and factors that are always categorical. Nothing calls it yet. It is the one module of `analytics` that uses `polaris_re.gam`, and only inside its functions, so importing `analytics` still needs no `hgam`. ADR-268's import test said that no module of `analytics` does; it now names this one and checks that.
 
