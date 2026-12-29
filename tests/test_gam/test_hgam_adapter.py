@@ -256,26 +256,32 @@ def test_the_package_names_are_the_adapters() -> None:
         polaris_re.gam.r_factor_levels  # noqa: B018
 
 
-def test_only_the_adapter_imports_hgam_and_only_the_dashboard_imports_the_gam_package() -> None:
+def _modules(node: ast.AST) -> list[str]:
+    if isinstance(node, ast.Import):
+        return [a.name for a in node.names]
+    return [node.module or ""] if isinstance(node, ast.ImportFrom) else []
+
+
+def test_only_the_adapter_imports_hgam_and_only_two_callers_import_the_gam_package() -> None:
     """``THIRD_PARTY_NOTICES.md`` states the first half. The second keeps ``hgam`` optional and
-    ``analytics`` / ``core`` free of ``polaris_re.gam``."""
+    ``core`` free of ``polaris_re.gam``. In ``analytics`` one module may use it, and only inside a
+    function, so that importing ``analytics`` never needs ``hgam`` (ADR-273)."""
     root = Path(polaris_re.__file__).parent
+    gateway = "analytics/experience_hgam.py"
     hgam_importers, gam_importers = set(), set()
     for path in root.rglob("*.py"):
+        where = path.relative_to(root).as_posix()
         for node in ast.walk(ast.parse(path.read_text())):
-            if isinstance(node, ast.Import):
-                modules = [a.name for a in node.names]
-            elif isinstance(node, ast.ImportFrom):
-                modules = [node.module or ""]
-            else:
-                continue
-            where = path.relative_to(root)
+            modules = _modules(node)
             if any(m == "hgam" or m.startswith("hgam.") for m in modules):
-                hgam_importers.add(where.as_posix())
+                hgam_importers.add(where)
             if any((m + ".").startswith("polaris_re.gam.") for m in modules):
-                gam_importers.add(where.parts[0])
+                gam_importers.add(where if where.startswith("analytics/") else where.split("/")[0])
     assert hgam_importers == {"gam/hgam_adapter.py"}
-    assert gam_importers == {"gam", "dashboard"}
+    assert gam_importers == {"gam", "dashboard", gateway}
+
+    at_import = [m for n in ast.parse((root / gateway).read_text()).body for m in _modules(n)]
+    assert not [m for m in at_import if m.startswith("polaris_re.gam")]
 
 
 # --- without the extra --------------------------------------------------------------------

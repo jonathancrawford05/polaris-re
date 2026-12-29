@@ -37,7 +37,8 @@ def test_the_contract_imports_no_model() -> None:
             imported.add(node.module)
         elif isinstance(node, ast.Import):
             imported.update(alias.name for alias in node.names)
-    assert not [m for m in imported if m.startswith(("polaris_re.analytics", "statsmodels"))]
+    models = ("polaris_re.analytics", "polaris_re.gam", "hgam", "patsy", "statsmodels")
+    assert not [m for m in imported if m.startswith(models)]
 
 
 def _cells(q_base: list[float]) -> pl.DataFrame:
