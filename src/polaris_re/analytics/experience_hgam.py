@@ -102,7 +102,11 @@ class EffectsFit(_Fitted):
         from polaris_re.gam.hgam_adapter import predict_design
 
         columns = {
-            name: pl.Series(name, [value] * n, dtype=self.frame.schema[name])
+            name: pl.Series(
+                name,
+                [value] * n,
+                dtype=self.frame.schema[name] if name in self.factors else pl.Float64,
+            )
             for name, value in self.reference.items()
         }
         columns[_OFFSET] = pl.Series(_OFFSET, np.zeros(n, dtype=np.float64))

@@ -105,7 +105,7 @@ def draw(age_truth: str, duration_truth: str, exposure: str, seed: int) -> pl.Da
 
 
 def measure(case: tuple[str, str, str, int]) -> dict[str, dict[str, dict[str, float]]]:
-    """Every model on one draw: model, then feature, then its figures. Empty where the fit raised."""
+    """Every model on one draw, by model and feature. A model whose fit raised is left empty."""
     age_truth, duration_truth, exposure, seed = case
     warnings.simplefilter("ignore")
     cells = draw(age_truth, duration_truth, exposure, seed)
