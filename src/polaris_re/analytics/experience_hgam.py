@@ -21,6 +21,7 @@ every candidate factor treated as categorical, even one stored as numbers.
 can be imported without it.
 """
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from statistics import NormalDist
 from typing import TYPE_CHECKING
@@ -32,15 +33,24 @@ from polaris_re.analytics.experience_contract import (
     AMOUNT_MEASURES,
     CANDIDATE_FACTORS,
     COUNT_MEASURES,
+    MIProjection,
     MISurface,
     assert_static_base,
 )
 from polaris_re.core.exceptions import PolarisComputationError, PolarisValidationError
 
 if TYPE_CHECKING:
+    from polaris_re.gam.effects import ImprovementSurface
     from polaris_re.gam.hgam_adapter import GamFit
 
-__all__ = ["EffectsFit", "ImprovementFit", "SplineSizes", "fit_effects", "fit_improvement"]
+__all__ = [
+    "EffectsFit",
+    "ImprovementFit",
+    "SplineSizes",
+    "fit_effects",
+    "fit_improvement",
+    "project_to_long_term",
+]
 
 _OFFSET = "log_expected"
 _MIN_CR_K = 3
@@ -193,6 +203,48 @@ class ImprovementFit(_Fitted):
                 the observed range.
             confidence_level: two-sided level of the band.
         """
+        surface = self._surface(ages, years, confidence_level)
+        return MISurface(
+            ages=surface.ages.astype(np.int64),
+            years=surface.years.astype(np.int64),
+            mi_grid=surface.mi,
+            mi_lower=surface.mi_lower,
+            mi_upper=surface.mi_upper,
+            confidence_level=confidence_level,
+        )
+
+    def project_improvement(
+        self,
+        horizon_years: int,
+        long_term_rate: float,
+        *,
+        ages: np.ndarray | None = None,
+        convergence_period: int = 20,
+        method: str = "cosine",
+        confidence_level: float = 0.95,
+    ) -> MIProjection:
+        """Project each age's improvement from its last observed step to ``long_term_rate``.
+
+        See :func:`project_to_long_term`, which this calls with the last annual step of
+        :meth:`improvement_surface` and its standard error.
+        """
+        last = self.observed_years[1]
+        step = self._surface(ages, np.array([last - 1, last]), confidence_level)
+        return project_to_long_term(
+            step.ages,
+            last,
+            step.mi[:, 0],
+            step.mi_se[:, 0],
+            horizon_years=horizon_years,
+            long_term_rate=long_term_rate,
+            convergence_period=convergence_period,
+            method=method,
+            confidence_level=confidence_level,
+        )
+
+    def _surface(
+        self, ages: np.ndarray | None, years: np.ndarray | None, level: float
+    ) -> "ImprovementSurface":
         from polaris_re.gam.effects import improvement_surface
 
         lo, hi = self.observed_ages
@@ -205,17 +257,69 @@ class ImprovementFit(_Fitted):
                 "improvement_surface needs at least two consecutive calendar years, because it "
                 "reports annual steps."
             )
-        surface = improvement_surface(
-            self.fit, self.frame, ages=age_grid, years=year_grid[1:], level=confidence_level
+        return improvement_surface(
+            self.fit, self.frame, ages=age_grid, years=year_grid[1:], level=level
         )
-        return MISurface(
-            ages=age_grid,
-            years=year_grid[1:],
-            mi_grid=surface.mi,
-            mi_lower=surface.mi_lower,
-            mi_upper=surface.mi_upper,
-            confidence_level=confidence_level,
-        )
+
+
+_TAPERS: dict[str, Callable[[np.ndarray], np.ndarray]] = {
+    "cosine": lambda x: 0.5 * (1.0 + np.cos(np.pi * x)),  # the CMI's shape
+    "linear": lambda x: 1.0 - x,
+    "immediate": np.zeros_like,
+}
+"""Weight on the starting rate after a share ``x`` of the convergence period."""
+
+
+def project_to_long_term(
+    ages: np.ndarray,
+    last_observed_year: int,
+    initial_mi: np.ndarray,
+    initial_se: np.ndarray,
+    *,
+    horizon_years: int,
+    long_term_rate: float,
+    convergence_period: int = 20,
+    method: str = "cosine",
+    confidence_level: float = 0.95,
+) -> MIProjection:
+    """Take annual improvement from ``initial_mi`` to a long-term rate, year by year.
+
+    ``MI_x(last_observed_year + k) = long_term_rate + w_k * (initial_mi(x) - long_term_rate)``,
+    with ``w_k`` falling from about 1 to 0 over ``convergence_period`` years. The band is
+    ``w_k * z * initial_se``: it carries the uncertainty of the starting rate only, and closes at
+    the long-term rate, which is an assumption and not an estimate. This is the formula of the
+    older ``BayesianMISurfaceResult.project_improvement``, which never depended on how the starting
+    rate was fitted (ADR-272).
+
+    Raises:
+        PolarisValidationError: a horizon or period below 1, an unknown ``method``, or a long-term
+            rate of 1 or more.
+    """
+    if horizon_years < 1 or convergence_period < 1:
+        raise PolarisValidationError("horizon_years and convergence_period must be >= 1.")
+    if method not in _TAPERS:
+        raise PolarisValidationError(f"method must be one of {sorted(_TAPERS)}, got {method!r}.")
+    if long_term_rate >= 1.0:
+        raise PolarisValidationError("long_term_rate is an annual fraction and must be < 1.")
+    if not 0.0 < confidence_level < 1.0:
+        raise PolarisValidationError("confidence_level must be between 0 and 1.")
+    steps = np.arange(1, horizon_years + 1)
+    weight = _TAPERS[method](np.minimum(steps / convergence_period, 1.0))
+    grid = long_term_rate + np.outer(initial_mi - long_term_rate, weight)
+    half = NormalDist().inv_cdf(0.5 + confidence_level / 2.0) * np.outer(initial_se, weight)
+    return MIProjection(
+        ages=np.asarray(ages).astype(np.int64),
+        years=last_observed_year + steps,
+        mi_grid=grid,
+        mi_lower=grid - half,
+        mi_upper=grid + half,
+        confidence_level=confidence_level,
+        long_term_rate=float(long_term_rate),
+        convergence_period=int(convergence_period),
+        method=method,
+        last_observed_year=int(last_observed_year),
+        initial_mi=np.asarray(initial_mi, dtype=np.float64),
+    )
 
 
 def _smooth(column: str, k: int, frame: pl.DataFrame) -> str | None:

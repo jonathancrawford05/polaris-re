@@ -26176,3 +26176,13 @@ R2-a moves C7-C10 to `analytics/experience_contract.py`: the cell columns and me
 
 **Not measured:** the amount basis and real data (ADR-273, "Limits").
 
+---
+
+## ADR-276: Slice R2-e, projections start from the `hgam` fit, and the dashboard's legacy section goes (PROPOSED)
+
+**Status:** PROPOSED 2026-12-29.
+
+**Pre-registration of the starting rate (committed before the first run; `scripts/gam_projection_anchor.py`).** A projection starts from the fitted improvement of the last observed year, and reads nothing else from the model. That step is at the edge of the data, where a spline is weakest, and ADR-273 averaged it with 14 others. So it is measured alone, for `fit_improvement` as shipped and for the `BayesianTensorMIModel` it replaces.
+- *Data:* the 8 cases of ADR-273, 20 Poisson draws each, seeds not used there.
+- *Bounds, for `fit_improvement` in each case:* no fit fails; the 95% band holds the truth at 90% of ages on average; the RMS error is at most 1.10 times `BayesianTensorMIModel`'s.
+- *Rule:* moving the projection was accepted in ADR-272 (question 2). A missed bound does not reverse that. It is stated here and put to the maintainer with this ADR.
