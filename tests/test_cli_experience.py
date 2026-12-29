@@ -134,6 +134,7 @@ def test_improvement_uses_hgam_and_still_offers_the_older_model(
     ("flags", "message"),
     [
         (["--model", "other"], "--model must be"),
+        (["--model", "bayesian"], "--model must be"),
         (["--year-df", "4"], "belong to --model legacy"),
         (["--model", "legacy", "--year-k", "5"], "belong to --model hgam"),
         (["--bayesian", "--model", "hgam"], "not both"),
@@ -461,6 +462,7 @@ def test_fit_uses_hgam_and_still_offers_the_older_model(tmp_path: Path) -> None:
     ("flags", "message"),
     [
         (["--model", "other"], "--model must be"),
+        (["--model", "bayesian"], "--model must be"),
         (["--age-df", "6"], "belong to --model legacy"),
         (["--duration-df", "4"], "belong to --model legacy"),
         (["--model", "legacy", "--age-k", "8"], "belong to --model hgam"),
