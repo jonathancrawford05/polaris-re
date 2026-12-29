@@ -26060,9 +26060,9 @@ R2-a moves C7-C10 to `analytics/experience_contract.py`: the cell columns and me
 
 ---
 
-## ADR-274: Slice R2-c, `polaris experience fit` fits with `hgam` (PROPOSED)
+## ADR-274: Slice R2-c, `polaris experience fit` fits with `hgam` (ACCEPTED)
 
-**Status:** PROPOSED 2026-12-29. No pricing path is touched: this command only reports A/E effects.
+**Status:** ACCEPTED 2026-12-29 (proposed the same day). Asked in the working conversation whether they accept this ADR, with its sizes, its measured errors, `--model legacy` and the refused `--age-df` and `--duration-df` named, the maintainer answered "Accept ADR-274". No pricing path is touched: this command only reports A/E effects.
 
 **Pre-registration of the duration size (committed before the first run; `scripts/gam_effect_sizes.py`).** The maintainer chose the age size in ADR-273. No measurement covers the duration spline, because improvement does not depend on it, and here it is one of the two things the command reports.
 - *Data:* made-up, ages 40 to 70 by durations 1 to 20, a known `log(A/E)`: a line or a hump in age, and none or one that wears off over the first years of duration, with even exposure and exposure that thins with age and duration. 8 cases, 100 Poisson draws each.
