@@ -135,12 +135,25 @@ def test_overdispersion_widens_the_band() -> None:
     cells = _cells().with_columns(
         death_count=pl.col("death_count") * pl.Series(rng.gamma(4.0, 0.25, AGES.size * YEARS.size))
     )
-    poisson = fit_improvement(cells, sizes=SMALL)
+    poisson = fit_improvement(cells, sizes=SMALL, overdispersion=False)
     scaled = fit_improvement(cells, sizes=SMALL, overdispersion=True)
     assert not poisson.overdispersion_applied and scaled.overdispersion_applied
     assert scaled.dispersion > 5.0
     narrow, wide = (fit.improvement_surface() for fit in (poisson, scaled))
     assert np.mean(wide.mi_upper - wide.mi_lower) > np.mean(narrow.mi_upper - narrow.mi_lower)
+
+
+@pytest.mark.parametrize("fit", [fit_improvement, fit_effects])
+def test_counts_have_their_scale_estimated_only_when_they_vary_more_than_poisson(fit) -> None:  # type: ignore[no-untyped-def]
+    rng = np.random.default_rng(7)
+    noise = pl.Series(rng.gamma(4.0, 0.25, AGES.size * YEARS.size))
+    varied = _cells().with_columns(death_count=pl.col("death_count") * noise)
+    by_default, estimated = fit(varied), fit(varied, overdispersion=True)
+    assert by_default.overdispersion_applied and by_default.dispersion > 5.0
+    np.testing.assert_array_equal(by_default.fit.coef_full, estimated.fit.coef_full)
+
+    smooth = fit(_cells())  # expected deaths, so a dispersion of about 0
+    assert not smooth.overdispersion_applied and smooth.dispersion < 1.0
 
 
 def test_the_amount_basis_reads_its_own_columns_and_estimates_the_scale() -> None:

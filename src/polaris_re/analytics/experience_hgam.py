@@ -387,10 +387,29 @@ def _duration(k: int, frame: pl.DataFrame) -> str | None:
     return _smooth("duration_years", k, frame) if "duration_years" in frame.columns else None
 
 
-def _fit(formula: str, frame: pl.DataFrame, scaled: bool) -> "GamFit":
+def _fit(
+    formula: str, frame: pl.DataFrame, basis: str, overdispersion: bool | None
+) -> tuple["GamFit", bool]:
+    """The fit, and whether its scale was estimated.
+
+    Undecided on the count basis, the deaths decide: the scale is estimated when a Poisson fit
+    leaves a dispersion above 1. Real experience does. Read as Poisson it is smoothed too little,
+    because the penalty takes the extra variation for signal. Below 1 the estimate is noise from
+    sparse cells, since counts of deaths do not vary less than Poisson (ADR-275, amendment 1).
+    """
+    if overdispersion is None and basis == "count":
+        fit = _fit_family(formula, frame, "poisson")
+        if fit.dispersion.pearson <= 1.0:
+            return fit, False
+        overdispersion = True
+    scaled = overdispersion is not False
+    return _fit_family(formula, frame, "quasipoisson" if scaled else "poisson"), scaled
+
+
+def _fit_family(formula: str, frame: pl.DataFrame, family: str) -> "GamFit":
     from polaris_re.gam.hgam_adapter import gam
 
-    fit = gam(formula, frame, "quasipoisson" if scaled else "poisson")
+    fit = gam(formula, frame, family)
     if not fit.converged:
         raise PolarisComputationError("The model did not converge, so its results are not shown.")
     return fit
@@ -428,7 +447,8 @@ def fit_effects(
             used when they are present and vary.
         basis: ``"count"`` or ``"amount"``.
         sizes: upper limits on each smooth. Only ``age`` and ``duration`` are read.
-        overdispersion: quasi-Poisson with an estimated scale. Defaults to the amount basis only.
+        overdispersion: True estimates the scale (quasi-Poisson), False fits Poisson. The default
+            estimates it for amounts, and for counts when their dispersion is above 1.
 
     Raises:
         PolarisValidationError: the cells break the contract.
@@ -443,8 +463,7 @@ def fit_effects(
         "duration_years": _duration(sizes.duration, frame),
     }
     formula = _formula(deaths, [*smooths.values(), *factors])
-    scaled = basis == "amount" if overdispersion is None else overdispersion
-    fit = _fit(formula, frame, scaled)
+    fit, scaled = _fit(formula, frame, basis, overdispersion)
     return EffectsFit(
         fit=fit,
         frame=frame,
@@ -476,7 +495,8 @@ def fit_improvement(
         age_varying: include the age by calendar-year interaction. Without it improvement is the
             same at every age.
         sizes: upper limits on each smooth.
-        overdispersion: quasi-Poisson with an estimated scale. Defaults to the amount basis only.
+        overdispersion: True estimates the scale (quasi-Poisson), False fits Poisson. The default
+            estimates it for amounts, and for counts when their dispersion is above 1.
         allow_generational_base: skip the check that ``q_base`` is static. The surface is then
             improvement beyond what the base already assumes.
 
@@ -504,8 +524,7 @@ def fit_improvement(
             *factors,
         ],
     )
-    scaled = basis == "amount" if overdispersion is None else overdispersion
-    fit = _fit(formula, frame, scaled)
+    fit, scaled = _fit(formula, frame, basis, overdispersion)
     ages, years = cells["attained_age"], cells["calendar_year"]
     return ImprovementFit(
         fit=fit,

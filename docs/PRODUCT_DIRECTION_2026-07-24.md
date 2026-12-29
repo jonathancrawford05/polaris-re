@@ -4191,4 +4191,4 @@ Provenance: INDEPENDENT comparison (Polaris two-start fit vs `mgcv` `quasipoisso
 
 ## Addendum 2026-12-29 — the improvement model on `hgam` (ADR-273)
 - **1st-order (promoted, inside R2):** `ExperienceGAM.all_effects`, and so `polaris experience fit`, can choose a different reference level from run to run when factor levels have equal cell counts (one age effect moved between 0.935 and 0.952 on made-up data). Fixed for `experience fit` by R2-c (ADR-274): ties go to the first level in sorted order. `ExperienceGAM` itself is unchanged. Source: PR #294.
-- **2nd-order (NICE-TO-HAVE):** measure `fit_improvement` on what ADR-273 leaves out: the amount basis, real overdispersion, ages 0 to 120, a truth that is sharp in age and year together, and real data. Slice R2-f's re-runs by the maintainer cover part of the last. Source: ADR-273 "Limits".
+- **2nd-order (NICE-TO-HAVE):** measure `fit_improvement` on what ADR-273 leaves out: the amount basis, ages 0 to 120, a truth that is sharp in age and year together, and real data. Slice R2-f's re-runs by the maintainer cover part of the last. Source: ADR-273 "Limits".

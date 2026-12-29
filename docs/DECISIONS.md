@@ -26062,7 +26062,7 @@ R2-a moves C7-C10 to `analytics/experience_contract.py`: the cell columns and me
 
 ## ADR-274: Slice R2-c, `polaris experience fit` fits with `hgam` (ACCEPTED)
 
-**Status:** ACCEPTED 2026-12-29 (proposed the same day). Asked in the working conversation whether they accept this ADR, with its sizes, its measured errors, `--model legacy` and the refused `--age-df` and `--duration-df` named, the maintainer answered "Accept ADR-274". No pricing path is touched: this command only reports A/E effects.
+**Status:** ACCEPTED 2026-12-29 (proposed the same day). Asked in the working conversation whether they accept this ADR, with its sizes, its measured errors, `--model legacy` and the refused `--age-df` and `--duration-df` named, the maintainer answered "Accept ADR-274". ADR-275, amendment 1, later changed how the fit treats counts that vary more than Poisson. No pricing path is touched: this command only reports A/E effects.
 
 **Pre-registration of the duration size (committed before the first run; `scripts/gam_effect_sizes.py`).** The maintainer chose the age size in ADR-273. No measurement covers the duration spline, because improvement does not depend on it, and here it is one of the two things the command reports.
 - *Data:* made-up, ages 40 to 70 by durations 1 to 20, a known `log(A/E)`: a line or a hump in age, and none or one that wears off over the first years of duration, with even exposure and exposure that thins with age and duration. 8 cases, 100 Poisson draws each.
@@ -26160,7 +26160,7 @@ R2-a moves C7-C10 to `analytics/experience_contract.py`: the cell columns and me
 
 ## ADR-275: Slice R2-d, `polaris experience improvement` and the recovery deck fit with `hgam` (ACCEPTED)
 
-**Status:** ACCEPTED 2026-12-29 (proposed the same day). Asked in the working conversation whether they accept this ADR and the changed recovery-deck test in PR #296 (the new truth and the three expected values in `test_agevarying_target_shape`, at the same tolerance), the maintainer answered "Accept both". No priced result changes: pricing reads a stored scale by version id and never fits (ADR-272, finding 1). A new number reaches pricing only when someone fits, saves and selects a new version.
+**Status:** ACCEPTED 2026-12-29 (proposed the same day). Asked in the working conversation whether they accept this ADR and the changed recovery-deck test in PR #296 (the new truth and the three expected values in `test_agevarying_target_shape`, at the same tolerance), the maintainer answered "Accept both". That was before amendment 1 below, which they accepted separately the same day. No priced result changes: pricing reads a stored scale by version id and never fits (ADR-272, finding 1). A new number reaches pricing only when someone fits, saves and selects a new version.
 
 **Decision.**
 1. `polaris experience improvement` fits with `fit_improvement` (`analytics/experience_hgam.py`), at the sizes the maintainer chose in ADR-273. The surface, the emitted CUSTOM scale and the files keep their format. The summary's "Backend" row names the model that ran: `hgam`, `legacy` or `bayesian`.
@@ -26175,6 +26175,118 @@ R2-a moves C7-C10 to `analytics/experience_contract.py`: the cell columns and me
 **What users will see.** Rates differ from the older model's by 0.8 to 1.6 percentage points RMS on made-up data of 50,000 exposure a cell, and by up to 30 at sparse edges, where the older model is far from the truth (ADR-273). A basis saved earlier is untouched. QUICKSTART says to note which model a saved basis came from.
 
 **Not measured:** the amount basis and real data (ADR-273, "Limits").
+
+**Amendment 1 (ACCEPTED 2026-12-29, proposed the same day): the scale is estimated by default when counts vary more than Poisson.** Asked in the working conversation whether they accept this default for `experience improvement` and `experience fit`, with its 6 missed bounds named, the maintainer answered "Accept the new default".
+
+*Why.* `fit_improvement` and `fit_effects` treat deaths on the count basis as Poisson, as the older models did, and ADR-273 and ADR-274 measured them on Poisson data only. The committed reports on real data put the variance at 1.2 and 2.3 times the mean (ILEC) and 5.4 and 21.8 times (HMD). The older models then gave the same rates with bands that were too narrow. In `hgam` it also changes the rates: a penalised fit reads the extra variation as signal and smooths too little. A first look, not pre-registered (12 draws of three truths), had the Poisson fit at 1.7 times `TensorMIModel`'s error at a variance of 20 times the mean, and a fit with an estimated scale at 0.15 to 0.24 times.
+
+*Pre-registration (committed before the first run; `scripts/gam_extra_variation.py`).*
+- *Data:* the 8 cases of ADR-273 and the 8 of ADR-274, 20 draws each, seeds not used before. Variance 1, 2, 5 and 20 times the mean (negative binomial above 1), and Poisson once more with a hundredth of the lives.
+- *Bounds, for `hgam` with an estimated scale, in each case at each level:* no fit fails; the 95% band holds the truth in at least 90% of points on average; the RMS error is at most 1.10 times that of the Poisson `hgam` fit and of the older model as shipped.
+- *Rule:* if no bound is missed, estimate the scale by default on both bases. If one is, say so and put the choice to the maintainer with the pattern of misses.
+
+*First run (at `b551a99`): estimating the scale always misses 15 bounds, in two groups.*
+
+| fit | variance / mean | model | error (RMS) | coverage | failed fits |
+|---|---|---|---|---|---|
+| improvement | 1, sparse | older model | 27.61 | 0.948 (0.935) | 0 |
+| improvement | 1, sparse | hgam, Poisson | 2.01 | 0.933 (0.896) | 0 |
+| improvement | 1, sparse | hgam, estimated scale | 1.87 | 0.927 (0.886) | 0 |
+| improvement | 1 | older model | 1.30 | 0.943 (0.929) | 0 |
+| improvement | 1 | hgam, Poisson | 0.24 | 0.965 (0.952) | 0 |
+| improvement | 1 | hgam, estimated scale | 0.24 | 0.965 (0.952) | 0 |
+| improvement | 2 | older model | 1.71 | 0.841 (0.826) | 0 |
+| improvement | 2 | hgam, Poisson | 0.70 | 0.921 (0.891) | 0 |
+| improvement | 2 | hgam, estimated scale | 0.32 | 0.957 (0.923) | 0 |
+| improvement | 5 | older model | 2.73 | 0.623 (0.599) | 0 |
+| improvement | 5 | hgam, Poisson | 3.07 | 0.691 (0.676) | 0 |
+| improvement | 5 | hgam, estimated scale | 0.50 | 0.941 (0.890) | 0 |
+| improvement | 20 | older model | 5.81 | 0.333 (0.306) | 0 |
+| improvement | 20 | hgam, Poisson | 9.45 | 0.348 (0.343) | 0 |
+| improvement | 20 | hgam, estimated scale | 1.03 | 0.924 (0.873) | 0 |
+| effects | 1, sparse | older model | 255.14 | 0.955 (0.944) | 5 |
+| effects | 1, sparse | hgam, Poisson | 25.28 | 0.949 (0.917) | 0 |
+| effects | 1, sparse | hgam, estimated scale | 51.07 | 0.944 (0.919) | 0 |
+| effects | 1 | older model | 3.81 | 0.965 (0.936) | 0 |
+| effects | 1 | hgam, Poisson | 2.67 | 0.974 (0.942) | 0 |
+| effects | 1 | hgam, estimated scale | 2.66 | 0.971 (0.935) | 0 |
+| effects | 2 | older model | 5.88 | 0.830 (0.800) | 0 |
+| effects | 2 | hgam, Poisson | 4.97 | 0.826 (0.742) | 0 |
+| effects | 2 | hgam, estimated scale | 4.10 | 0.942 (0.908) | 0 |
+| effects | 5 | older model | 9.13 | 0.618 (0.560) | 0 |
+| effects | 5 | hgam, Poisson | 11.20 | 0.611 (0.571) | 0 |
+| effects | 5 | hgam, estimated scale | 6.54 | 0.941 (0.924) | 0 |
+| effects | 20 | older model | 18.02 | 0.331 (0.290) | 0 |
+| effects | 20 | hgam, Poisson | 26.63 | 0.330 (0.270) | 0 |
+| effects | 20 | hgam, estimated scale | 12.13 | 0.927 (0.837) | 0 |
+
+- *Far better where it matters.* On extra variation its error is up to 9 times smaller than the Poisson fit's, and 1.4 to 5.6 times smaller than the older model's. Its bands hold the truth in 92% to 96% of points; the other two fall to a third.
+- *7 misses of coverage*, 0.837 to 0.8999, 5 of them with extra variation: a sharp or slow change in the truth, or a hump, is partly smoothed away when the data is that noisy.
+- *8 misses of error*, all in effects on very sparse Poisson data (about 70 deaths in 620 cells): 1.1 to 2.6 times the Poisson fit's. Looking at those draws, they are the ones where the estimated variance falls below the mean. Counts of deaths do not do that; it is noise.
+
+*Second pre-registration (committed before its run, new seeds).* The default becomes: on counts, fit as Poisson, and estimate the scale only if that fit leaves a Pearson dispersion above 1. This is the diligence harness's `auto`. Amounts always estimate it, as before.
+- *Bounds, for this default, on the same cases and levels:* no fit fails; the RMS error is at most 1.10 times that of the Poisson `hgam` fit and of the older model in each case; coverage is at least 90% on average over the 8 cases of a level and at least 85% in each. The last is looser than before (90% in each), because the first run showed that no choice of scale restores what heavy noise hides.
+- *Rule:* the result goes to the maintainer with this amendment either way.
+
+*Second run (2026-12-29, once, at `f1fb975`; nothing tuned).* **Parity comparison** — independently produced on both sides: `error`, `coverage`. (derived from `CLAIM`; closed-form truth, not `mgcv` parity.) 20 draws a case, 8 cases a row. Error is the RMS over all cases, in percentage points of improvement or percent of A/E; coverage is the mean, and in brackets the lowest of the cases.
+
+| fit | variance / mean | model | error (RMS) | coverage | failed fits |
+|---|---|---|---|---|---|
+| improvement | 1, sparse | older model | 24.91 | 0.948 (0.942) | 0 |
+| improvement | 1, sparse | hgam, Poisson | 2.18 | 0.939 (0.896) | 0 |
+| improvement | 1, sparse | hgam, estimated scale | 2.04 | 0.931 (0.890) | 0 |
+| improvement | 1, sparse | hgam, default | 2.12 | 0.934 (0.889) | 0 |
+| improvement | 1 | older model | 1.35 | 0.941 (0.930) | 0 |
+| improvement | 1 | hgam, Poisson | 0.23 | 0.972 (0.949) | 0 |
+| improvement | 1 | hgam, estimated scale | 0.24 | 0.972 (0.948) | 0 |
+| improvement | 1 | hgam, default | 0.23 | 0.972 (0.949) | 0 |
+| improvement | 2 | older model | 1.75 | 0.836 (0.828) | 0 |
+| improvement | 2 | hgam, Poisson | 0.73 | 0.936 (0.919) | 0 |
+| improvement | 2 | hgam, estimated scale | 0.32 | 0.947 (0.918) | 0 |
+| improvement | 2 | hgam, default | 0.32 | 0.947 (0.918) | 0 |
+| improvement | 5 | older model | 2.89 | 0.619 (0.602) | 0 |
+| improvement | 5 | hgam, Poisson | 3.03 | 0.709 (0.698) | 0 |
+| improvement | 5 | hgam, estimated scale | 0.50 | 0.943 (0.892) | 0 |
+| improvement | 5 | hgam, default | 0.50 | 0.943 (0.892) | 0 |
+| improvement | 20 | older model | 6.29 | 0.339 (0.318) | 0 |
+| improvement | 20 | hgam, Poisson | 9.57 | 0.360 (0.343) | 0 |
+| improvement | 20 | hgam, estimated scale | 0.98 | 0.917 (0.821) | 0 |
+| improvement | 20 | hgam, default | 0.98 | 0.917 (0.821) | 0 |
+| effects | 1, sparse | older model | 167.77 | 0.969 (0.943) | 1 |
+| effects | 1, sparse | hgam, Poisson | 20.82 | 0.957 (0.886) | 0 |
+| effects | 1, sparse | hgam, estimated scale | 45.74 | 0.963 (0.911) | 0 |
+| effects | 1, sparse | hgam, default | 26.36 | 0.957 (0.892) | 0 |
+| effects | 1 | older model | 3.95 | 0.948 (0.931) | 0 |
+| effects | 1 | hgam, Poisson | 2.96 | 0.958 (0.938) | 0 |
+| effects | 1 | hgam, estimated scale | 2.94 | 0.959 (0.940) | 0 |
+| effects | 1 | hgam, default | 2.95 | 0.961 (0.942) | 0 |
+| effects | 2 | older model | 5.53 | 0.832 (0.768) | 0 |
+| effects | 2 | hgam, Poisson | 4.72 | 0.836 (0.769) | 0 |
+| effects | 2 | hgam, estimated scale | 4.03 | 0.938 (0.906) | 0 |
+| effects | 2 | hgam, default | 4.03 | 0.938 (0.906) | 0 |
+| effects | 5 | older model | 8.84 | 0.631 (0.581) | 0 |
+| effects | 5 | hgam, Poisson | 10.78 | 0.629 (0.576) | 0 |
+| effects | 5 | hgam, estimated scale | 6.43 | 0.927 (0.857) | 0 |
+| effects | 5 | hgam, default | 6.43 | 0.927 (0.857) | 0 |
+| effects | 20 | older model | 17.69 | 0.350 (0.317) | 0 |
+| effects | 20 | hgam, Poisson | 26.03 | 0.348 (0.334) | 0 |
+| effects | 20 | hgam, estimated scale | 11.99 | 0.913 (0.852) | 0 |
+| effects | 20 | hgam, default | 11.99 | 0.913 (0.852) | 0 |
+
+The default misses 6 of its bounds:
+- improvement, slowdown in 2012 / even, 20: coverage 0.821
+- effects, line / flat / even, 1, sparse: error 1.11 times hgam, Poisson's
+- effects, line / flat / thinning, 1, sparse: error 1.23 times hgam, Poisson's
+- effects, line / wears off / thinning, 1, sparse: error 1.31 times hgam, Poisson's
+- effects, hump / flat / thinning, 1, sparse: error 1.29 times hgam, Poisson's
+- effects, hump / wears off / thinning, 1, sparse: error 1.47 times hgam, Poisson's
+
+- *With extra variation* it misses one: the 2012 slowdown at 20 times, where the band holds the truth in 82% of points. The Poisson fit's holds 34% to 36% at that level and the older model's 32% to 34%, and their errors are 10 and 6 times as large on improvement.
+- *On Poisson data* it matches the Poisson fit, except for effects on very sparse cells, where its error is 1.3 times as large (26 against 21 percent of A/E; the older model's is 168).
+
+**Recommendation, accepted: make it the default**, for `experience improvement` here and for `experience fit`, which ADR-274 shipped with the Poisson fit. It costs a second fit where the scale is estimated. The 6 misses are small beside what the Poisson fit misses on data like the committed reports'. `overdispersion=False` still fits Poisson.
+
+*What it does not cover:* one kind of extra variation, the same at every age. The sizes of ADR-273 were chosen on Poisson data and are not measured again here.
 
 ---
 
@@ -26214,6 +26326,8 @@ R2-a moves C7-C10 to `analytics/experience_contract.py`: the cell columns and me
 
 - The older model's starting rate is off by 2.5 to 4.5 percentage points on data with 50,000 lives a cell or fewer, against 0.2 to 0.5 for `hgam`: 7 to 14 times as much. Its band says so, at 5 to 8 points either side.
 - `hgam`'s band holds the truth at 95% to 100% of ages, so it is on the wide side here.
+
+**Second pre-registration (committed before its run): extra variation.** ADR-275, amendment 1, changed the default of `fit_improvement` after the run above, because real counts vary more than Poisson. The same 8 cases with a variance of 5 and of 20 times the mean, 20 new draws each (`--variation`). Bounds, for `fit_improvement` in each case: no fit fails; coverage at least 85%, the bound of that amendment; error at most 1.10 times `BayesianTensorMIModel`'s.
 
 **Decision.**
 1. `project_to_long_term` (`analytics/experience_hgam.py`) holds the shipped formula, lifted out of the Bayesian model unchanged. A test gives both the same starting rate and error and compares the grids and bands. It needs a starting rate, its standard error and nothing else. `ImprovementFit.project_improvement` calls it.
