@@ -1,24 +1,28 @@
 """
-experience_hgam.py: the mortality-improvement model fitted with the published ``hgam`` package.
+experience_hgam.py: the experience models fitted with the published ``hgam`` package (ADR-272).
 
-:func:`fit_improvement` is what ``TensorMIModel`` is to the older code: grouped cells in, an
-:class:`~polaris_re.analytics.experience_contract.MISurface` out (ADR-272, slice R2-b). It fits
+:func:`fit_effects` replaces ``ExperienceGAM``: actual over expected deaths by feature. It fits
 
-    deaths ~ s(attained_age) + s(calendar_year) + ti(attained_age, calendar_year)
-             + s(duration_years) + factors + offset(log(exposure * q_base))
+    deaths ~ s(attained_age) + s(duration_years) + factors + offset(log(exposure * q_base))
 
-by REML through :mod:`polaris_re.gam.hgam_adapter`. The spline sizes ``k`` are upper limits: the
-penalty decides how much of them is used, where the older model's ``df`` was used in full.
+:func:`fit_improvement` replaces ``TensorMIModel``: grouped cells in, an
+:class:`~polaris_re.analytics.experience_contract.MISurface` out. It adds
+``s(calendar_year) + ti(attained_age, calendar_year)``.
 
-It keeps the checks the older model made and ``hgam`` does not: a static base, positive expected
-deaths in every cell, an error when the fit has not converged, and every candidate factor treated
-as categorical, even one stored as numbers.
+Both fit by REML through :mod:`polaris_re.gam.hgam_adapter`. The spline sizes ``k`` are upper
+limits: the penalty decides how much of them is used, where the older models' ``df`` was used in
+full.
+
+They keep the checks the older models made and ``hgam`` does not: positive expected deaths in
+every cell, a static base where a trend is read, an error when the fit has not converged, and
+every candidate factor treated as categorical, even one stored as numbers.
 
 ``hgam`` is an optional extra (GPL-2.0-or-later). It is imported on the first fit, so this module
 can be imported without it.
 """
 
 from dataclasses import dataclass, field
+from statistics import NormalDist
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -36,7 +40,7 @@ from polaris_re.core.exceptions import PolarisComputationError, PolarisValidatio
 if TYPE_CHECKING:
     from polaris_re.gam.hgam_adapter import GamFit
 
-__all__ = ["ImprovementFit", "SplineSizes", "fit_improvement"]
+__all__ = ["EffectsFit", "ImprovementFit", "SplineSizes", "fit_effects", "fit_improvement"]
 
 _OFFSET = "log_expected"
 _MIN_CR_K = 3
@@ -60,8 +64,8 @@ class SplineSizes:
 
 
 @dataclass(frozen=True)
-class ImprovementFit:
-    """A fitted improvement model. Read it with :meth:`improvement_surface`."""
+class _Fitted:
+    """What both models report about a fit."""
 
     fit: "GamFit" = field(repr=False)
     frame: pl.DataFrame = field(repr=False)
@@ -69,18 +73,106 @@ class ImprovementFit:
     formula: str
     basis: str
     factors: list[str]
-    age_varying: bool
     overall_ae: float
     """Total deaths over total expected deaths."""
     dispersion: float
     """Pearson chi-square over residual degrees of freedom."""
     overdispersion_applied: bool
-    observed_ages: tuple[int, int]
-    observed_years: tuple[int, int]
 
     @property
     def n_cells(self) -> int:
         return self.frame.height
+
+
+@dataclass(frozen=True)
+class EffectsFit(_Fitted):
+    """A fitted A/E model. Read it with :meth:`all_effects`."""
+
+    reference: dict[str, float | str]
+    """Where the other features are held when one is varied: the median of a number, the level
+    with the most cells of a factor. Between levels with equally many, the first in sorted order,
+    so that the same cells always give the same effects."""
+
+    @property
+    def smooth_features(self) -> list[str]:
+        return [name for name in self.reference if name not in self.factors]
+
+    def _design(self, change: dict[str, pl.Series], n: int) -> np.ndarray:
+        """Design rows at the reference, with the columns in ``change`` replaced. No offset."""
+        from polaris_re.gam.hgam_adapter import predict_design
+
+        columns = {
+            name: pl.Series(name, [value] * n, dtype=self.frame.schema[name])
+            for name, value in self.reference.items()
+        }
+        columns[_OFFSET] = pl.Series(_OFFSET, np.zeros(n, dtype=np.float64))
+        encoded = self.fit.encode(pl.DataFrame({**columns, **change}))
+        return np.asarray(
+            predict_design(self.fit.model, self.fit.term_states, encoded), dtype=np.float64
+        )
+
+    def _rows(
+        self,
+        feature: str,
+        kind: str,
+        labels: list[str],
+        values: list[float] | None,
+        design: np.ndarray,
+        level: float,
+    ) -> pl.DataFrame:
+        eta = design @ self.fit.coef_full
+        variance = np.einsum("ij,jk,ik->i", design, self.fit.vcov(), design)
+        half = NormalDist().inv_cdf(0.5 + level / 2.0) * np.sqrt(np.clip(variance, 0.0, None))
+        n = len(labels)
+        return pl.DataFrame(
+            {
+                "feature": [feature] * n,
+                "term_type": [kind] * n,
+                "x": labels,
+                "x_value": pl.Series(values or [None] * n, dtype=pl.Float64),
+                "multiplier": np.exp(eta),
+                "lower": np.exp(eta - half),
+                "upper": np.exp(eta + half),
+            }
+        )
+
+    def all_effects(self, *, grid_points: int = 50, confidence_level: float = 0.95) -> pl.DataFrame:
+        """Every feature's effect as one long table, in the layout ``ExperienceGAM`` used.
+
+        A smooth feature gives the A/E multiplier at ``grid_points`` values across its observed
+        range, with the other features at :attr:`reference`, so the overall level is included. A
+        factor gives each level's multiplier relative to its reference level, which is exactly 1.
+
+        Returns:
+            Columns ``feature, term_type, x, x_value, multiplier, lower, upper``.
+        """
+        if not 0.0 < confidence_level < 1.0:
+            raise PolarisValidationError("confidence_level must be between 0 and 1.")
+        tables = []
+        for name in self.smooth_features:
+            column = self.frame[name]
+            grid = np.linspace(float(column.min()), float(column.max()), grid_points)  # type: ignore[arg-type]
+            design = self._design({name: pl.Series(name, grid)}, grid_points)
+            labels = [f"{x:g}" for x in grid]
+            tables.append(
+                self._rows(name, "smooth", labels, grid.tolist(), design, confidence_level)
+            )
+        for name in self.factors:
+            dtype = self.frame.schema[name]
+            levels = list(self.fit.factor_levels[name])
+            design = self._design({name: pl.Series(name, levels, dtype=dtype)}, len(levels))
+            contrast = design - self._design({}, 1)
+            tables.append(self._rows(name, "factor", levels, None, contrast, confidence_level))
+        return pl.concat(tables)
+
+
+@dataclass(frozen=True)
+class ImprovementFit(_Fitted):
+    """A fitted improvement model. Read it with :meth:`improvement_surface`."""
+
+    age_varying: bool
+    observed_ages: tuple[int, int]
+    observed_years: tuple[int, int]
 
     def improvement_surface(
         self,
@@ -148,6 +240,116 @@ def _as_factor(column: pl.Series) -> pl.Series:
     return text.cast(pl.Enum(levels))
 
 
+def _checked_cells(cells: pl.DataFrame, basis: str, required: set[str]) -> tuple[str, np.ndarray]:
+    """The deaths column of ``basis`` and each cell's expected deaths, or an error."""
+    if basis not in {"count", "amount"}:
+        raise PolarisValidationError(f"basis must be 'count' or 'amount', got {basis!r}.")
+    exposure, deaths = COUNT_MEASURES if basis == "count" else AMOUNT_MEASURES
+    missing = {"attained_age", "q_base", exposure, deaths, *required} - set(cells.columns)
+    if missing:
+        raise PolarisValidationError(
+            f"Grouped cells missing required columns for basis={basis!r}: {sorted(missing)}"
+        )
+    if cells.height == 0:
+        raise PolarisValidationError("Grouped cells DataFrame is empty.")
+    q_base = cells["q_base"].cast(pl.Float64).to_numpy()
+    if not np.all((q_base > 0.0) & (q_base <= 1.0)):
+        raise PolarisValidationError("q_base must lie in (0, 1] for every cell.")
+    expected = cells[exposure].cast(pl.Float64).to_numpy() * q_base
+    if not np.all(expected > 0.0):
+        raise PolarisValidationError(
+            "Every cell must have positive exposure * q_base to form the offset."
+        )
+    return deaths, expected
+
+
+def _model_frame(cells: pl.DataFrame, expected: np.ndarray) -> tuple[pl.DataFrame, list[str]]:
+    """The cells with the offset, duration in years and text factors, and the active factors."""
+    factors = [f for f in CANDIDATE_FACTORS if f in cells.columns and cells[f].n_unique() > 1]
+    frame = cells.with_columns(
+        pl.Series(_OFFSET, np.log(expected), dtype=pl.Float64),
+        *(_as_factor(cells[f]) for f in factors),
+    )
+    if "duration_months" in frame.columns:
+        frame = frame.with_columns(duration_years=pl.col("duration_months") / 12.0)
+    return frame, factors
+
+
+def _duration(k: int, frame: pl.DataFrame) -> str | None:
+    return _smooth("duration_years", k, frame) if "duration_years" in frame.columns else None
+
+
+def _fit(formula: str, frame: pl.DataFrame, scaled: bool) -> "GamFit":
+    from polaris_re.gam.hgam_adapter import gam
+
+    fit = gam(formula, frame, "quasipoisson" if scaled else "poisson")
+    if not fit.converged:
+        raise PolarisComputationError("The model did not converge, so its results are not shown.")
+    return fit
+
+
+def _formula(deaths: str, terms: list[str | None]) -> str:
+    return f"{deaths} ~ " + " + ".join(t for t in [*terms, f"offset({_OFFSET})"] if t is not None)
+
+
+def _reference(
+    frame: pl.DataFrame, smooths: list[str], factors: list[str]
+) -> dict[str, float | str]:
+    out: dict[str, float | str] = {
+        name: float(np.median(frame[name].cast(pl.Float64).to_numpy())) for name in smooths
+    }
+    for name in factors:
+        levels = frame.schema[name].categories.to_list()  # type: ignore[attr-defined]
+        cells = dict(frame[name].cast(pl.String).value_counts().iter_rows())
+        out[name] = max(levels, key=lambda level: cells[level])  # the first of equals
+    return out
+
+
+def fit_effects(
+    cells: pl.DataFrame,
+    *,
+    basis: str = "count",
+    sizes: SplineSizes | None = None,
+    overdispersion: bool | None = None,
+) -> EffectsFit:
+    """Fit actual over expected deaths by attained age, duration and every factor present.
+
+    Args:
+        cells: grouped cells with ``attained_age``, ``q_base`` (see ``attach_base_rate``) and the
+            exposure and deaths of ``basis``. ``duration_months`` and the candidate factors are
+            used when they are present and vary.
+        basis: ``"count"`` or ``"amount"``.
+        sizes: upper limits on each smooth. Only ``age`` and ``duration`` are read.
+        overdispersion: quasi-Poisson with an estimated scale. Defaults to the amount basis only.
+
+    Raises:
+        PolarisValidationError: the cells break the contract.
+        PolarisComputationError: the fit failed or did not converge.
+        ImportError: ``hgam`` is not installed; the message says how to install it.
+    """
+    deaths, expected = _checked_cells(cells, basis, set())
+    frame, factors = _model_frame(cells, expected)
+    sizes = sizes or SplineSizes()
+    smooths = {
+        "attained_age": _smooth("attained_age", sizes.age, frame),
+        "duration_years": _duration(sizes.duration, frame),
+    }
+    formula = _formula(deaths, [*smooths.values(), *factors])
+    scaled = basis == "amount" if overdispersion is None else overdispersion
+    fit = _fit(formula, frame, scaled)
+    return EffectsFit(
+        fit=fit,
+        frame=frame,
+        formula=formula,
+        basis=basis,
+        factors=factors,
+        overall_ae=float(cells[deaths].sum() / expected.sum()),
+        dispersion=float(fit.dispersion.pearson),
+        overdispersion_applied=scaled,
+        reference=_reference(frame, [k for k, v in smooths.items() if v is not None], factors),
+    )
+
+
 def fit_improvement(
     cells: pl.DataFrame,
     *,
@@ -175,61 +377,27 @@ def fit_improvement(
         PolarisComputationError: the fit failed or did not converge.
         ImportError: ``hgam`` is not installed; the message says how to install it.
     """
-    if basis not in {"count", "amount"}:
-        raise PolarisValidationError(f"basis must be 'count' or 'amount', got {basis!r}.")
-    exposure, deaths = COUNT_MEASURES if basis == "count" else AMOUNT_MEASURES
-    missing = {"attained_age", "calendar_year", "q_base", exposure, deaths} - set(cells.columns)
-    if missing:
-        raise PolarisValidationError(
-            f"Grouped cells missing required columns for basis={basis!r}: {sorted(missing)}"
-        )
-    if cells.height == 0:
-        raise PolarisValidationError("Grouped cells DataFrame is empty.")
+    deaths, expected = _checked_cells(cells, basis, {"calendar_year"})
     if cells["calendar_year"].n_unique() < 2:
         raise PolarisValidationError(
             "An improvement trend needs more than one distinct calendar_year."
         )
-    q_base = cells["q_base"].cast(pl.Float64).to_numpy()
-    if not np.all((q_base > 0.0) & (q_base <= 1.0)):
-        raise PolarisValidationError("q_base must lie in (0, 1] for every cell.")
     if not allow_generational_base:
         assert_static_base(cells)
-    expected = cells[exposure].cast(pl.Float64).to_numpy() * q_base
-    if not np.all(expected > 0.0):
-        raise PolarisValidationError(
-            "Every cell must have positive exposure * q_base to form the offset."
-        )
-
-    factors = [f for f in CANDIDATE_FACTORS if f in cells.columns and cells[f].n_unique() > 1]
-    frame = cells.with_columns(
-        pl.Series(_OFFSET, np.log(expected), dtype=pl.Float64),
-        *(_as_factor(cells[f]) for f in factors),
-    )
-    if "duration_months" in frame.columns:
-        frame = frame.with_columns(duration_years=pl.col("duration_months") / 12.0)
-
+    frame, factors = _model_frame(cells, expected)
     sizes = sizes or SplineSizes()
-    terms = [
-        _smooth("attained_age", sizes.age, frame),
-        _smooth("calendar_year", sizes.year, frame),
-        _interaction(sizes.interaction, frame) if age_varying else None,
-        _smooth("duration_years", sizes.duration, frame)
-        if "duration_years" in frame.columns
-        else None,
-        *factors,
-        f"offset({_OFFSET})",
-    ]
-    formula = f"{deaths} ~ " + " + ".join(t for t in terms if t is not None)
+    formula = _formula(
+        deaths,
+        [
+            _smooth("attained_age", sizes.age, frame),
+            _smooth("calendar_year", sizes.year, frame),
+            _interaction(sizes.interaction, frame) if age_varying else None,
+            _duration(sizes.duration, frame),
+            *factors,
+        ],
+    )
     scaled = basis == "amount" if overdispersion is None else overdispersion
-
-    from polaris_re.gam.hgam_adapter import gam
-
-    fit = gam(formula, frame, "quasipoisson" if scaled else "poisson")
-    if not fit.converged:
-        raise PolarisComputationError(
-            "The improvement model did not converge, so its surface is not reported."
-        )
-
+    fit = _fit(formula, frame, scaled)
     ages, years = cells["attained_age"], cells["calendar_year"]
     return ImprovementFit(
         fit=fit,

@@ -26057,3 +26057,15 @@ R2-a moves C7-C10 to `analytics/experience_contract.py`: the cell columns and me
 **Recommendation (for the maintainer):** D as the default for `fit_improvement`, and so for R2-c to R2-f. It costs 0.4 s a fit here against 0.1 s, and a `k` above the number of distinct ages or years is capped. **Decided 2026-12-29: D** (see the status), and `SplineSizes` now carries it. Whether the dashboard's own default formula follows is a separate question, because ADR-267 left it unchanged on the maintainer's word.
 
 **Limits.** One age by year grid of 31 by 16, Poisson counts, one cell per age and year, truths that vary by age or by year but not sharply by both. The amount basis, real overdispersion, and ages 0 to 120 are not measured. ADR-267's exceedances above 4.5 did not recur with these seeds at setting A (worst 4.46), so the choice rests on coverage.
+
+---
+
+## ADR-274: Slice R2-c, `polaris experience fit` fits with `hgam` (PROPOSED)
+
+**Status:** PROPOSED 2026-12-29. No pricing path is touched: this command only reports A/E effects.
+
+**Pre-registration of the duration size (committed before the first run; `scripts/gam_effect_sizes.py`).** The maintainer chose the age size in ADR-273. No measurement covers the duration spline, because improvement does not depend on it, and here it is one of the two things the command reports.
+- *Data:* made-up, ages 40 to 70 by durations 1 to 20, a known `log(A/E)`: a line or a hump in age, and none or one that wears off over the first years of duration, with even exposure and exposure that thins with age and duration. 8 cases, 100 Poisson draws each.
+- *Settings:* `k` of 5, 10 and 20 for duration, with age at 20.
+- *Bounds, for the age and the duration effect in each case:* no fit fails; at most 5% of fits are more than 4.5 standard errors off anywhere; the 95% band holds the truth in at least 90% of points on average; the RMS error is at most 1.10 times `ExperienceGAM`'s on the same draws.
+- *Rule:* take the smallest `k` that misses no bound. If all miss one, say so and choose from the pattern, as a judgement.
