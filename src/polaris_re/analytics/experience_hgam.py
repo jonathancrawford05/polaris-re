@@ -48,12 +48,13 @@ class SplineSizes:
     """Upper limits on the flexibility of each smooth (``mgcv``'s ``k``).
 
     Each is capped at the number of distinct values in the cells, which is all a spline can use.
-    The defaults are the dashboard's, and provisional until the measurement of ADR-273 is decided.
+    The defaults for age, year and their interaction are the maintainer's choice from the
+    measurement in ADR-273.
     """
 
-    age: int = 8
-    year: int = 5
-    interaction: tuple[int, int] = (5, 5)
+    age: int = 20
+    year: int = 7
+    interaction: tuple[int, int] = (12, 7)
     """Age and calendar-year margins of ``ti(attained_age, calendar_year)``."""
     duration: int = 5
 

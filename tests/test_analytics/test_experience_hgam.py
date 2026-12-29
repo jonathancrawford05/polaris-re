@@ -56,7 +56,7 @@ def _with_bands(effect: float = 0.4) -> pl.DataFrame:
     )
 
 
-@pytest.mark.parametrize("sizes", [None, SplineSizes(20, 7, (12, 7), 5)])
+@pytest.mark.parametrize("sizes", [None, SplineSizes(8, 5, (5, 5), 5)])
 def test_recovers_a_known_improvement(sizes: SplineSizes | None) -> None:
     surface = fit_improvement(_cells(), sizes=sizes).improvement_surface()
     assert isinstance(surface, MISurface)
@@ -96,7 +96,7 @@ def test_the_age_grid_has_no_gaps_and_makes_a_custom_scale() -> None:
 def test_sizes_are_capped_by_the_data() -> None:
     fitted = fit_improvement(_cells(years=np.arange(2010, 2014)))
     assert 's(calendar_year, bs="cr", k=4)' in fitted.formula
-    assert "k=c(5, 4)" in fitted.formula
+    assert "k=c(12, 4)" in fitted.formula
 
 
 def test_two_years_are_a_straight_line() -> None:

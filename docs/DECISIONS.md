@@ -25985,7 +25985,7 @@ R2-a moves C7-C10 to `analytics/experience_contract.py`: the cell columns and me
 
 ## ADR-273: Slice R2-b, the improvement model on `hgam` and its default spline sizes (PROPOSED)
 
-**Status:** PROPOSED 2026-12-29. The default is the maintainer's decision, to be made before R2-c. No command, dashboard page or default changes here, and no pricing path is touched.
+**Status:** PROPOSED 2026-12-29. The default was the maintainer's decision and is made: asked the same day which `k` to use, setting D ("The larger k") or the dashboard's, they answered "The larger k". No command, dashboard page or default changes here, and no pricing path is touched.
 
 **What is added.** `analytics/experience_hgam.py`: `fit_improvement(cells)` fits the improvement model by REML through the adapter and returns an `MISurface`, as `TensorMIModel` does. It carries over what ADR-272 lists: the static-base guard, the refusal of cells with no expected deaths, an error when the fit has not converged, an age grid without gaps, and factors that are always categorical. Nothing calls it yet. It is the one module of `analytics` that uses `polaris_re.gam`, and only inside its functions, so importing `analytics` still needs no `hgam`. ADR-268's import test said that no module of `analytics` does; it now names this one and checks that.
 
@@ -26054,6 +26054,6 @@ R2-a moves C7-C10 to `analytics/experience_contract.py`: the cell columns and me
 
 **The recovery deck of `polaris benchmark` (C5), without noise** (`--deck`; not pre-registered). Flat: recovered to 4e-12. Its age-declining truth misses the deck's 1e-6 by the same 4.0e-5 with every setting, because it is not a straight line in age on the log scale, as ADR-272 expected. The same truth made straight on that scale is held to 6e-12. So R2-d should change the deck's truth and keep its tolerance.
 
-**Recommendation (for the maintainer):** D as the default for `fit_improvement`, and so for R2-c to R2-f. It costs 0.4 s a fit here against 0.1 s, and a `k` above the number of distinct ages or years is capped. The code still carries A until that is decided. Whether the dashboard's own default formula follows is a separate question, because ADR-267 left it unchanged on the maintainer's word.
+**Recommendation (for the maintainer):** D as the default for `fit_improvement`, and so for R2-c to R2-f. It costs 0.4 s a fit here against 0.1 s, and a `k` above the number of distinct ages or years is capped. **Decided 2026-12-29: D** (see the status), and `SplineSizes` now carries it. Whether the dashboard's own default formula follows is a separate question, because ADR-267 left it unchanged on the maintainer's word.
 
 **Limits.** One age by year grid of 31 by 16, Poisson counts, one cell per age and year, truths that vary by age or by year but not sharply by both. The amount basis, real overdispersion, and ages 0 to 120 are not measured. ADR-267's exceedances above 4.5 did not recur with these seeds at setting A (worst 4.46), so the choice rests on coverage.
