@@ -25891,9 +25891,9 @@ The maintainer's ILEC real-data trial against `mgcv` also ran on this engine onl
 
 ---
 
-## ADR-271: the penalized MI model and its `mgcv` check are deleted (PROPOSED)
+## ADR-271: the penalized MI model and its `mgcv` check are deleted (ACCEPTED)
 
-**Status:** PROPOSED 2026-12-28. The deletion has the maintainer's written go, which `PLAN_gam_dashboard_stabilise_retire.md` asks for: on 2026-12-28, asked whether to delete `PenalizedTensorMIModel` as one of three pieces of work, they answered "Start all three". The go covers this model only. The two choices below that were not in that question are decisions 3 and 4. No pricing path touched. No new comparison with `mgcv` was made here (ADR-193).
+**Status:** ACCEPTED 2026-12-28 (proposed the same day). The maintainer wrote "Accept ADR-271" in the working conversation after PR #290 was merged, which covers decisions 3 and 4 as well as the deletion. The deletion already had the maintainer's written go, which `PLAN_gam_dashboard_stabilise_retire.md` asks for: on 2026-12-28, asked whether to delete `PenalizedTensorMIModel` as one of three pieces of work, they answered "Start all three". That go covered this model only. Decisions 3 and 4 were not in that question and were put to the maintainer separately. No pricing path touched. No new comparison with `mgcv` was made here (ADR-193).
 
 **Context.** ADR-269 kept `PenalizedTensorMIModel` (ADR-185 to ADR-190) because its removal needed that go. Nothing in the CLI, API, dashboard, services or `analytics/__init__.py` used it: its only importers were its own `mgcv` check and tests. It was the reason for the last R job in this repository's CI.
 
