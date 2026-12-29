@@ -1344,7 +1344,9 @@ much of them to use), `--basis {count,amount}`, `--confidence-level`,
 
 The fit needs the optional extra `hgam` (`uv sync --all-extras` includes it). `--model legacy` fits
 the older tensor spline, which needs the `ml` extra; its own `--age-df` and `--year-df` only apply
-there. The two give different rates, so note which one a saved basis came from (`--label`).
+there. The two models give different rates, so note which one a saved basis came from (`--label`).
+When counts vary more than Poisson, as real experience does, the `hgam` fit estimates by how much. It
+then smooths more and widens its bands to match.
 `--bayesian` is a third model and needs neither.
 
 ### Inspect per-feature effect shapes (diagnostics)
