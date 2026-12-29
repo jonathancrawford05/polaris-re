@@ -25817,7 +25817,7 @@ Added to `polaris_re/core/verification.py`: an engine-against-itself comparison 
 2. `polaris_re.gam.gam` keeps its name and is now the adapter's `gam`, loaded on first use, so `import polaris_re.gam` still works without `hgam`. `GamFit`, `GamSummary`, `SmoothSummary`, `ParsedFormula` and `parse_formula` come the same way. `ORACLE_COLLATION`, `r_factor_levels` and `structural_rank_deficiency` are no longer exported.
 3. The user guide and the preview notebook describe and run `hgam`.
 4. `threadpoolctl` is no longer a direct dependency; only the engine used it.
-5. The `hgam` range moves from `>=0.4.0,<0.5` to `>=0.5.0,<0.6`. 0.5.0 holds the three quantities below to `mgcv`, and corrects the unconditional covariance that 0.4.0 returned.
+5. The `hgam` range moves from `>=0.4.0,<0.5` to `>=0.5.0,<0.6` (ADR-270, amendment 1, raises it to `>=0.5.1,<0.6`). 0.5.0 holds the three quantities below to `mgcv`, and corrects the unconditional covariance that 0.4.0 returned.
 
 **What stays, and why.**
 - `experience_gam.py` (`ExperienceGAM`, `TensorMIModel`, `BayesianTensorMIModel`): the CLI and dashboard use it. Its retirement is a separate plan (`PLAN_gam_dashboard_stabilise_retire.md`).
@@ -25886,6 +25886,13 @@ The maintainer's ILEC real-data trial against `mgcv` also ran on this engine onl
 - `T3a`, `S2` and `S3` hold a redundant column (the age smooth beside one age smooth per smoker level), and there `hgam`'s search stops short of `mgcv`'s optimum. On `S2_mid` that is enough to miss two gates. The model is the same (last column), and with `control={"newton": {"conv.tol": 1e-9}}` `hgam` comes within 2.5e-3 standard errors of `mgcv`. **So `S2_mid` may well miss again on real data**, and the same-parameters row will say whether this is why.
 
 **`mgcv` before 1.9-2 is a different reference where the age by duration grid has gaps.** With issue ages 20 to 70 only, for example, `ti(age, duration)` is linearly dependent on its main effects. `mgcv` 1.9-1's `gam` drops such columns; since 1.9-2 `gam.side` takes the penalties into account (`with.pen=TRUE` by default) and keeps them, as `hgam` does. On one made-up block 1.9-1 differs from `hgam` by 0.50 standard errors, and with that newer default switched on the two agree to 7.7e-11. The table above is not affected, because 1.9-1 dropped no column on those cells. The outer search also changed by 1.9-4 (its fits restart from the initial values), so `T3a_mid`, `S2_mid` and `S3_mid` were refitted in 1.9-1 with 1.9-4's `newton` and that default: `mgcv`'s fits move by at most 4e-13 standard errors. October's reference was 1.9.4. The report prints both coefficient counts when they differ. (An earlier draft of this record called this a defect in `hgam`. It is not one.)
+
+**Amendment 1 (2026-12-29): `hgam` 0.5.1.** The search that stopped short on `T3a`, `S2` and `S3` was an error in `hgam`: its starting smoothing parameters came from the design without the redundant column, where `mgcv` uses the whole design. `hgam` 0.5.1 corrects it, and the range moves from `>=0.5.0,<0.6` to `>=0.5.1,<0.6`. Fitted with both published wheels on made-up `S2` cells (40,665 rows; tier 1, R 4.3.3, `mgcv` 1.9.1; both sides compute `eta` and `se` independently, so this is parity evidence):
+
+- 0.5.0 gives the table's `S2_mid` row: `eta` 9.3e-3, `eta / se` 1.0e-1, `se` 3.5e-2.
+- 0.5.1 gives `eta` 5.8e-10, `eta / se` 3.6e-9, `se` 2.1e-9, so it misses no gate.
+
+The table and the bullet on `S2_mid` above describe 0.5.0. No run of this trial on ILEC is recorded with either version. 0.5.1 also deletes a `ti()` column that `mgcv` 1.9.4 deletes on some very sparse grids. `effects.py` reads each term's columns from the fit, so it follows; the one place that would not match is `cost_model.estimate_n_coef`, which then counts one coefficient too many, in an estimate of run time and memory.
 
 **Not decided here:** whether new ILEC results are committed. `DATA_LICENSING.md` §5b and §5d make that the maintainer's decision, and its 2026-11-06 trigger has passed.
 

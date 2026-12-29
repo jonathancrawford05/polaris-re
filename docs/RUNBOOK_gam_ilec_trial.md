@@ -12,7 +12,7 @@ timings, convergence flags and differences, and the script refuses to write anyt
 
 - R with `mgcv` 1.9.2 or later and `jsonlite`. October used `mgcv` 1.9.4 on R 4.6.1:
   `Rscript -e 'packageVersion("mgcv"); packageVersion("jsonlite")'`
-- `uv sync --all-extras`, which installs `hgam`.
+- `uv sync --all-extras`, which installs `hgam`, 0.5.1 or later. Run it again if you set up earlier.
 - Mains power and few other apps: `mgcv` held up to 12 GB on these cells in October.
 
 ## Run
@@ -51,7 +51,7 @@ S2_mid     hgam        ...
 - **same sp:** `mgcv` evaluated at `hgam`'s smoothing parameters. This explains a miss and is not a gate.
   - Tiny here with a miss above: both fit the same model, and each search stopped at a different point on
     a flat stretch of the REML score. A positive score difference means `mgcv`'s point is the better one.
-    `S2_mid` does this on made-up data, so expect it to miss again.
+    `S2_mid` did this on made-up data with `hgam` 0.5.0. 0.5.1 fixed the cause, so there it should agree.
   - Not tiny: the two fit different models. Check `mgcv`'s version, then report it to `hgam`.
 - **coefficients:** printed only when the two designs differ in width. One fewer in `hgam` is expected for
   `S2`, `S3` and `T3a`, where `hgam` drops a redundant column. More in `hgam` points to an `mgcv` older than

@@ -74,9 +74,10 @@ mcp = [
 ]
 # The dashboard's HGAM section (polaris_re.gam.hgam_adapter). Kept out of every other extra on
 # purpose: hgam is GPL-2.0-or-later and polaris-re is MIT, so it is installed only when asked for.
+# Lower bound: 0.5.0's gam can stop its search early on s(x) + s(x, by=f) (ADR-270, amendment 1).
 # Upper bound: the adapter reads hgam.engine / hgam.frontend, which hgam does not promise to keep.
 hgam = [
-    "hgam>=0.5.0,<0.6",
+    "hgam>=0.5.1,<0.6",
 ]
 
 [project.scripts]
