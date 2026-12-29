@@ -1,5 +1,6 @@
-"""The improvement model on ``hgam`` (ADR-273): closed-form recovery, and the checks ``hgam`` does
-not make itself. The size measurement on random draws is ``scripts/gam_improvement_sizes.py``."""
+"""The experience models on ``hgam`` (ADR-273, ADR-274): closed-form recovery, and the checks
+``hgam`` does not make itself. The measurements on random draws are
+``scripts/gam_improvement_sizes.py`` and ``scripts/gam_effect_sizes.py``."""
 
 import dataclasses
 import subprocess
@@ -11,7 +12,8 @@ import pytest
 
 import polaris_re.gam.hgam_adapter as adapter
 from polaris_re.analytics.experience_contract import MISurface
-from polaris_re.analytics.experience_hgam import SplineSizes, fit_improvement
+from polaris_re.analytics.experience_gam import ExperienceGAM
+from polaris_re.analytics.experience_hgam import SplineSizes, fit_effects, fit_improvement
 from polaris_re.core.exceptions import PolarisComputationError, PolarisValidationError
 
 AGES = np.arange(45, 66)
@@ -144,6 +146,82 @@ def test_the_amount_basis_reads_its_own_columns_and_estimates_the_scale() -> Non
     cells = _cells().with_columns(death_amount=pl.col("death_amount") * noise)
     fitted = fit_improvement(cells.drop("death_count", "central_exposure"), basis="amount")
     assert fitted.formula.startswith("death_amount ~") and fitted.overdispersion_applied
+
+
+# --- actual over expected by feature --------------------------------------------------------------
+
+
+def _effect_cells() -> pl.DataFrame:
+    """Without noise: ``log(A/E)`` is a line in age and in duration, plus 0.3 for smokers. ``sex``
+    has as many cells at each level, and no effect."""
+    age, duration, sex, smoker = (
+        g.ravel() for g in np.meshgrid(AGES, np.arange(1, 9), [0, 1], [0, 1, 1], indexing="ij")
+    )
+    q_base = 0.004 * np.exp(0.08 * (age - 45.0))
+    log_ae = 0.01 * (age - 55.0) - 0.05 * duration + 0.3 * smoker
+    return pl.DataFrame(
+        {
+            "attained_age": age,
+            "duration_months": 12 * duration,
+            "sex": np.where(sex == 1, "M", "F"),
+            "smoker": np.where(smoker == 1, "S", "NS"),
+            "central_exposure": np.full(age.shape, 5.0e4, dtype=np.float64),
+            "death_count": 5.0e4 * q_base * np.exp(log_ae),
+            "q_base": q_base,
+        }
+    )
+
+
+def test_effects_recover_known_multipliers() -> None:
+    fitted = fit_effects(_effect_cells())
+    assert fitted.smooth_features == ["attained_age", "duration_years"]
+    assert fitted.factors == ["sex", "smoker"]
+    # Smokers have twice the cells. Durations 1 to 8 have their median at 4.5, ages 45 to 65 at 55.
+    assert fitted.reference == {
+        "attained_age": 55.0,
+        "duration_years": 4.5,
+        "sex": "F",
+        "smoker": "S",
+    }
+    effects = fitted.all_effects(grid_points=21)
+    age = effects.filter(pl.col("feature") == "attained_age")
+    assert age["x_value"].to_list() == AGES.tolist() and age["x"][0] == "45"
+    truth = np.exp(0.01 * (AGES - 55.0) - 0.05 * 4.5 + 0.3)
+    np.testing.assert_allclose(age["multiplier"], truth, rtol=1e-8)
+    duration = effects.filter(pl.col("feature") == "duration_years")
+    x = duration["x_value"].to_numpy()
+    np.testing.assert_allclose(duration["multiplier"], np.exp(-0.05 * x + 0.3), rtol=1e-8)
+    levels = effects.filter(pl.col("term_type") == "factor")
+    assert levels["x"].to_list() == ["F", "M", "NS", "S"] and levels["x_value"].null_count() == 4
+    np.testing.assert_allclose(levels["multiplier"], [1.0, 1.0, np.exp(-0.3), 1.0], rtol=1e-8)
+    band = (levels["upper"] - levels["lower"]).to_list()
+    assert band[0] == 0.0 and band[3] == 0.0 and band[1] > 0.0 and band[2] > 0.0
+
+
+def test_effects_match_the_older_models_layout() -> None:
+    cells = _effect_cells()
+    old, new = ExperienceGAM(cells).fit().all_effects(), fit_effects(cells).all_effects()
+    assert new.schema == old.schema
+    keys = ["feature", "term_type", "x", "x_value"]
+    assert new.select(keys).equals(old.select(keys))
+
+
+def test_equally_common_levels_give_the_first_as_reference() -> None:
+    cells = _effect_cells()
+    for seed in range(5):
+        shuffled = cells.sample(fraction=1.0, shuffle=True, seed=seed)
+        assert fit_effects(shuffled, sizes=SMALL).reference["sex"] == "F"
+
+
+def test_effects_need_no_calendar_year() -> None:
+    fitted = fit_effects(_cells().drop("calendar_year"), sizes=SMALL)
+    assert fitted.smooth_features == ["attained_age"] and "calendar" not in fitted.formula
+
+
+@pytest.mark.parametrize("change", [lambda c: c.drop("q_base"), lambda c: c.head(0)])
+def test_bad_cells_are_refused_for_effects(change) -> None:
+    with pytest.raises(PolarisValidationError):
+        fit_effects(change(_effect_cells()))
 
 
 # --- what the older model refused, and ``hgam`` would not ---------------------------------------

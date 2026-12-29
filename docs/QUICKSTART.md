@@ -1354,6 +1354,11 @@ Reports overall A/E, quasi-Poisson dispersion φ, and each standard feature's sm
 effect on the A/E multiplier with a confidence band. `--effects-out` writes the plot-ready
 long-format CSV (`feature, term_type, x, x_value, multiplier, lower, upper`).
 
+The fit uses the `hgam` package, which is the optional extra `hgam` (`uv sync --all-extras`
+includes it). `--age-k` and `--duration-k` are upper limits on the splines, and the fit decides how
+much of them to use. `--model legacy` fits the older model, which needs the `ml` extra; its own
+`--age-df` and `--duration-df` only apply there.
+
 ### Freeze and version a basis
 
 The store is **append-only** — re-saving a study date never overwrites, so the full history of

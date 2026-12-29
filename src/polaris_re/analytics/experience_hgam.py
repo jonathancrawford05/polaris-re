@@ -53,14 +53,14 @@ class SplineSizes:
 
     Each is capped at the number of distinct values in the cells, which is all a spline can use.
     The defaults for age, year and their interaction are the maintainer's choice from the
-    measurement in ADR-273.
+    measurement in ADR-273, and the one for duration follows the rule of ADR-274.
     """
 
     age: int = 20
     year: int = 7
     interaction: tuple[int, int] = (12, 7)
     """Age and calendar-year margins of ``ti(attained_age, calendar_year)``."""
-    duration: int = 5
+    duration: int = 10
 
 
 @dataclass(frozen=True)

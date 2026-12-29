@@ -26069,3 +26069,89 @@ R2-a moves C7-C10 to `analytics/experience_contract.py`: the cell columns and me
 - *Settings:* `k` of 5, 10 and 20 for duration, with age at 20.
 - *Bounds, for the age and the duration effect in each case:* no fit fails; at most 5% of fits are more than 4.5 standard errors off anywhere; the 95% band holds the truth in at least 90% of points on average; the RMS error is at most 1.10 times `ExperienceGAM`'s on the same draws.
 - *Rule:* take the smallest `k` that misses no bound. If all miss one, say so and choose from the pattern, as a judgement.
+
+**Result (2026-12-29, first and only complete run, at `d5c3afb`; nothing tuned).** The rule gives **`k` = 10**. An attempt at `97b236a` stopped on a type error before any effect from `hgam` was computed; `d5c3afb` fixes that error and nothing else.
+
+**Parity comparison** — independently produced on both sides: `error`, `coverage`, `worst z`. (derived from `CLAIM`; closed-form truth, not `mgcv` parity.)
+
+100 draws a row. Error and band on the log scale, times 100: about percent of A/E.
+
+| age / duration truth | exposure | effect | model | error (RMS) | coverage | worst z | share z > 4.5 | band half-width | s/fit | misses |
+|---|---|---|---|---|---|---|---|---|---|---|
+| line / flat | even | attained_age | ExperienceGAM | 3.44 | 0.948 | 3.42 | 0.00 | 5.96 | 0.01 |  |
+| line / flat | even | attained_age | k = 5 | 1.76 | 0.953 | 3.34 | 0.00 | 2.98 | 0.04 |  |
+| line / flat | even | attained_age | k = 10 | 1.74 | 0.953 | 3.37 | 0.00 | 2.98 | 0.05 |  |
+| line / flat | even | attained_age | k = 20 | 1.74 | 0.953 | 3.36 | 0.00 | 2.98 | 0.08 |  |
+| line / flat | even | duration_years | ExperienceGAM | 2.60 | 0.965 | 4.08 | 0.00 | 5.23 | 0.01 |  |
+| line / flat | even | duration_years | k = 5 | 1.46 | 0.964 | 4.35 | 0.00 | 2.84 | 0.04 |  |
+| line / flat | even | duration_years | k = 10 | 1.46 | 0.965 | 4.26 | 0.00 | 2.85 | 0.05 |  |
+| line / flat | even | duration_years | k = 20 | 1.46 | 0.965 | 4.25 | 0.00 | 2.85 | 0.08 |  |
+| line / flat | thinning | attained_age | ExperienceGAM | 5.53 | 0.955 | 3.29 | 0.00 | 9.49 | 0.01 |  |
+| line / flat | thinning | attained_age | k = 5 | 2.84 | 0.917 | 2.98 | 0.00 | 4.86 | 0.04 |  |
+| line / flat | thinning | attained_age | k = 10 | 2.83 | 0.921 | 2.98 | 0.00 | 4.88 | 0.05 |  |
+| line / flat | thinning | attained_age | k = 20 | 2.83 | 0.921 | 2.98 | 0.00 | 4.88 | 0.08 |  |
+| line / flat | thinning | duration_years | ExperienceGAM | 4.18 | 0.932 | 3.79 | 0.00 | 7.28 | 0.01 |  |
+| line / flat | thinning | duration_years | k = 5 | 2.44 | 0.923 | 3.33 | 0.00 | 4.22 | 0.04 |  |
+| line / flat | thinning | duration_years | k = 10 | 2.45 | 0.926 | 3.38 | 0.00 | 4.26 | 0.05 |  |
+| line / flat | thinning | duration_years | k = 20 | 2.45 | 0.926 | 3.33 | 0.00 | 4.26 | 0.08 |  |
+| line / wears off | even | attained_age | ExperienceGAM | 3.61 | 0.938 | 3.81 | 0.00 | 6.21 | 0.01 |  |
+| line / wears off | even | attained_age | k = 5 | 2.34 | 0.934 | 3.38 | 0.00 | 4.32 | 0.04 |  |
+| line / wears off | even | attained_age | k = 10 | 2.32 | 0.939 | 3.34 | 0.00 | 4.49 | 0.05 |  |
+| line / wears off | even | attained_age | k = 20 | 2.33 | 0.945 | 3.23 | 0.00 | 4.64 | 0.06 |  |
+| line / wears off | even | duration_years | ExperienceGAM | 2.98 | 0.941 | 3.97 | 0.00 | 5.54 | 0.01 |  |
+| line / wears off | even | duration_years | k = 5 | 2.61 | 0.894 | 4.74 | 0.01 | 3.98 | 0.04 | coverage |
+| line / wears off | even | duration_years | k = 10 | 2.48 | 0.942 | 4.47 | 0.00 | 4.46 | 0.05 |  |
+| line / wears off | even | duration_years | k = 20 | 2.49 | 0.946 | 4.47 | 0.00 | 4.54 | 0.06 |  |
+| line / wears off | thinning | attained_age | ExperienceGAM | 6.00 | 0.945 | 3.78 | 0.00 | 10.20 | 0.01 |  |
+| line / wears off | thinning | attained_age | k = 5 | 3.54 | 0.951 | 3.08 | 0.00 | 6.88 | 0.04 |  |
+| line / wears off | thinning | attained_age | k = 10 | 3.37 | 0.967 | 3.02 | 0.00 | 7.10 | 0.05 |  |
+| line / wears off | thinning | attained_age | k = 20 | 3.38 | 0.970 | 3.03 | 0.00 | 7.25 | 0.07 |  |
+| line / wears off | thinning | duration_years | ExperienceGAM | 4.13 | 0.945 | 3.05 | 0.00 | 7.69 | 0.01 |  |
+| line / wears off | thinning | duration_years | k = 5 | 3.62 | 0.904 | 4.58 | 0.01 | 6.25 | 0.04 |  |
+| line / wears off | thinning | duration_years | k = 10 | 3.56 | 0.953 | 4.23 | 0.00 | 6.86 | 0.05 |  |
+| line / wears off | thinning | duration_years | k = 20 | 3.56 | 0.956 | 4.24 | 0.00 | 6.95 | 0.07 |  |
+| hump / flat | even | attained_age | ExperienceGAM | 3.45 | 0.920 | 4.23 | 0.00 | 5.64 | 0.01 |  |
+| hump / flat | even | attained_age | k = 5 | 2.67 | 0.953 | 3.92 | 0.00 | 4.92 | 0.03 |  |
+| hump / flat | even | attained_age | k = 10 | 2.67 | 0.953 | 3.93 | 0.00 | 4.92 | 0.04 |  |
+| hump / flat | even | attained_age | k = 20 | 2.67 | 0.953 | 3.93 | 0.00 | 4.93 | 0.06 |  |
+| hump / flat | even | duration_years | ExperienceGAM | 2.73 | 0.936 | 4.47 | 0.00 | 5.02 | 0.01 |  |
+| hump / flat | even | duration_years | k = 5 | 2.52 | 0.943 | 3.88 | 0.00 | 4.59 | 0.03 |  |
+| hump / flat | even | duration_years | k = 10 | 2.52 | 0.944 | 3.87 | 0.00 | 4.60 | 0.04 |  |
+| hump / flat | even | duration_years | k = 20 | 2.52 | 0.944 | 3.87 | 0.00 | 4.60 | 0.06 |  |
+| hump / flat | thinning | attained_age | ExperienceGAM | 5.70 | 0.928 | 3.51 | 0.00 | 9.03 | 0.01 |  |
+| hump / flat | thinning | attained_age | k = 5 | 4.16 | 0.946 | 3.53 | 0.00 | 7.27 | 0.04 |  |
+| hump / flat | thinning | attained_age | k = 10 | 4.16 | 0.945 | 3.53 | 0.00 | 7.28 | 0.05 |  |
+| hump / flat | thinning | attained_age | k = 20 | 4.16 | 0.945 | 3.53 | 0.00 | 7.29 | 0.08 |  |
+| hump / flat | thinning | duration_years | ExperienceGAM | 3.81 | 0.932 | 3.55 | 0.00 | 6.81 | 0.01 |  |
+| hump / flat | thinning | duration_years | k = 5 | 3.01 | 0.923 | 3.05 | 0.00 | 5.32 | 0.04 |  |
+| hump / flat | thinning | duration_years | k = 10 | 3.01 | 0.923 | 3.02 | 0.00 | 5.34 | 0.05 |  |
+| hump / flat | thinning | duration_years | k = 20 | 3.01 | 0.923 | 3.01 | 0.00 | 5.34 | 0.08 |  |
+| hump / wears off | even | attained_age | ExperienceGAM | 3.52 | 0.928 | 3.43 | 0.00 | 5.87 | 0.01 |  |
+| hump / wears off | even | attained_age | k = 5 | 3.05 | 0.953 | 3.37 | 0.00 | 5.88 | 0.03 |  |
+| hump / wears off | even | attained_age | k = 10 | 3.01 | 0.964 | 3.35 | 0.00 | 6.02 | 0.03 |  |
+| hump / wears off | even | attained_age | k = 20 | 3.03 | 0.967 | 3.28 | 0.00 | 6.13 | 0.04 |  |
+| hump / wears off | even | duration_years | ExperienceGAM | 2.85 | 0.934 | 3.42 | 0.00 | 5.32 | 0.01 |  |
+| hump / wears off | even | duration_years | k = 5 | 3.07 | 0.931 | 4.96 | 0.01 | 5.43 | 0.03 |  |
+| hump / wears off | even | duration_years | k = 10 | 2.99 | 0.952 | 3.83 | 0.00 | 5.79 | 0.03 |  |
+| hump / wears off | even | duration_years | k = 20 | 3.00 | 0.955 | 3.85 | 0.00 | 5.85 | 0.04 |  |
+| hump / wears off | thinning | attained_age | ExperienceGAM | 5.96 | 0.937 | 4.01 | 0.00 | 9.71 | 0.01 |  |
+| hump / wears off | thinning | attained_age | k = 5 | 4.76 | 0.956 | 3.80 | 0.00 | 9.01 | 0.03 |  |
+| hump / wears off | thinning | attained_age | k = 10 | 4.83 | 0.949 | 3.53 | 0.00 | 9.19 | 0.03 |  |
+| hump / wears off | thinning | attained_age | k = 20 | 4.83 | 0.949 | 3.42 | 0.00 | 9.32 | 0.04 |  |
+| hump / wears off | thinning | duration_years | ExperienceGAM | 3.96 | 0.944 | 3.64 | 0.00 | 7.21 | 0.01 |  |
+| hump / wears off | thinning | duration_years | k = 5 | 3.84 | 0.935 | 4.22 | 0.00 | 7.07 | 0.03 |  |
+| hump / wears off | thinning | duration_years | k = 10 | 3.81 | 0.956 | 3.80 | 0.00 | 7.59 | 0.03 |  |
+| hump / wears off | thinning | duration_years | k = 20 | 3.81 | 0.958 | 3.74 | 0.00 | 7.67 | 0.04 |  |
+
+- `k` = 5 misses one bound: its band for a duration effect that wears off holds the truth in 89.4% of points. 10 and 20 miss none and hardly differ.
+- With 10 the RMS error is 0.51 to 1.05 times `ExperienceGAM`'s. The gain is large where an effect is close to a line and nil where it is as wavy as the older model's fixed splines allow.
+- The gap between the two models is much smaller than for improvement (ADR-273), because an effect is a level and improvement is its slope.
+
+**Decision.**
+1. `polaris experience fit` fits with `fit_effects` (`analytics/experience_hgam.py`): `s(attained_age, k=20) + s(duration_years, k=10) + factors`, by REML. The effects table keeps its columns and its meaning: a smooth is the A/E multiplier with the overall level included, a factor is relative to its reference level.
+2. The duration size is shared with `fit_improvement`, whose surface does not depend on it.
+3. `--model legacy` fits the older `ExperienceGAM` until R3's removal decision. `--age-df` and `--duration-df` apply only there and are refused otherwise, because a fixed df has no equivalent in a penalised fit. `--age-k` and `--duration-k` are the new limits.
+4. The command needs the `hgam` extra (ADR-272, question 1) and says how to install it. `--model legacy` needs `ml`, as before.
+5. **A defect goes with the move.** The older model takes a factor's most common level as its reference, and with a tie the choice changes from run to run, and every age and duration effect with it: 0.935 to 0.952 for one age effect on the same made-up cells. `fit_effects` takes the first of equals in sorted order. The older model is left as it is: changing it would trip the stamps of three measurement documents.
+
+**Not measured:** the amount basis, real data, and factors other than by an exact test without noise.
