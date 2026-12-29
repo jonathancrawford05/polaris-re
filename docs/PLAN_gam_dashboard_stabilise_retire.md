@@ -3,7 +3,8 @@
 > **2026-12-26 (ADR-268, ADR-269):** the HGAM is now the published `hgam` package and the engine that was
 > here is deleted. Nothing in §4's inventory of older-model classes was removed: `ExperienceGAM`,
 > `TensorMIModel`, `BayesianTensorMIModel` and `PenalizedTensorMIModel` still wait for R1-R3 and the
-> maintainer's written go. S2's locator (`scripts/gam_slogdet_locate.py`) still runs, now on `hgam`.
+> maintainer's written go. **2026-12-28 (ADR-271):** `PenalizedTensorMIModel`, which nothing called, was
+> deleted on that go, with `experience_mgcv_conformance.py`. The other three still wait. S2's locator (`scripts/gam_slogdet_locate.py`) still runs, now on `hgam`.
 
 > **STATUS: ACTIVE from 2026-11-08 (ADR-264 ACCEPTED; the maintainer confirmed the plan, the slice order and the 0.95 saturation threshold). The next session takes S1 (release: none).** R1 (docs only) may run in parallel. It replaces `PLAN_gam_dashboard.md`'s D3 (CLI/MCP/API), which is PARKED with no release condition.
 

@@ -4,9 +4,9 @@
 > the [`hgam`](https://github.com/jonathancrawford05/hgam) package, and work on it or on its comparison
 > with `mgcv` belongs there, under that repository's own routines. **A run that arrives here with parity
 > work as its task has none to do in this repository: say so and stop.** What still applies here: the
-> delivery and provenance rules, for slices of `PLAN_gam_dashboard_stabilise_retire.md`, and the
-> `mgcv-conformance` workflow, which now covers the penalized MI surface only
-> (`experience_gam_penalized.py`, `RUNBOOK_mgcv_conformance.md`).
+> delivery and provenance rules, for slices of `PLAN_gam_dashboard_stabilise_retire.md`. The
+> `mgcv-conformance` workflow and its scripts were deleted on 2026-12-28 with the penalized model they
+> covered (ADR-271), so skip every step below that runs them.
 
 **Trigger:** scheduled, daily — or on demand.
 

@@ -1,9 +1,12 @@
 # Measurement — unconditional coverage of the penalized MI band
 
-> **Frozen 2026-12-26 (ADR-269).** The study script was removed with the GAM engine, because the
-> `ks-analytic` and `wps2016` bands below came from that engine (`gam_uncertainty_mi.py`). The fitter being
-> measured, `experience_gam_penalized.py`, is unchanged, and a change to it still trips the provenance
-> gate. To re-run the study, check out `e0167e5`. This note is the only edit; the rest is as generated.
+> **A frozen record of deleted code (ADR-269, ADR-271).** The study script and two of the four bands went
+> with the GAM engine on 2026-12-26. The fitter measured here, `experience_gam_penalized.py`, went on
+> 2026-12-28, so "the shipped band" below is no longer in this repository. The study was re-run on
+> `e0167e5` before the first deletion and matched this document line for line; check that commit out to
+> run it again. This note is the only edit. The provenance stamp was removed, because there is no code
+> left here to check the document against. The last row of the results, `TensorMIModel`'s band, is still
+> tested here (`tests/test_analytics/test_experience_mi_band_coverage.py`).
 
 **Produced by:** `scripts/unconditional_coverage_study.py` (slice 4, `docs/PLAN_penalized_mi_surface.md`).
 **Companion to:** ADR-187's conditional study, and the gate PLAN Anchor 7 sets.
@@ -94,12 +97,3 @@ The rejected-grid-point columns are the direct evidence for slice 4's first piec
 - **The shipped `unconditional` band was REFUTED against `mgcv`, and still is.** Level 4 measured it inflating the mean variance 1.11-1.21x where `mgcv` inflates 1.49-1.87x, in the same direction on every cell (ADR-189 amendment 1, ADR-190). It is tabulated above because it is what production ships, not because it is verified — and the ten-cell suite still reads `level 4: DISAGREES` on it, correctly. This sentence was missing between 2026-08-23's first and second editions of this report, which left the document's only verification status attached to a band production does not use (PR #207 review [P1]).
 - The `wps2016` covariance is **verified against `mgcv`**, not adopted from it: ADR-202 measured `unconditional_covariance` against `vcov(m, unconditional = TRUE)` on the tier-3 pinned oracle at 0.023-0.904% element-wise. That is what PLAN Anchor 8 asked for, and it is why the adopted-and-unverified caveat that stood here until 2026-08-23 is gone.
 - **`mgcv` parity and coverage are different claims.** The row above says this band is the same object `mgcv` computes. It does not say that object is well-calibrated — that is what the coverage column measures, and the two could in principle disagree. Read them as two facts, not one.
-
-<!-- measurement-provenance
-fingerprint: 62f4853a6bcc7aa4e47b2d52b5c506140267c61229fc74909765b8d63f7036ce
-generated: 2026-12-26
-producer: src/polaris_re/analytics/experience_gam_penalized.py
-method: asserted
-head: e0167e5
-note: 2026-12-26 ADR-269: the study script was removed with the GAM engine, so the producer is now the measured fitter itself (experience_gam_penalized.py, unchanged by ADR-269). Before the removal the study was re-run on e0167e5 and its output matched this document line for line.
--->

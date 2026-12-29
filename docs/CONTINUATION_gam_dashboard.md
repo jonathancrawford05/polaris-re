@@ -76,7 +76,7 @@ Built: `render_gam_section(cells, basis)` (amount basis: `death_amount`, `log_am
 **S3 maintainer answers (2026-11-10, PR #286 conversation).** (1) k-check: YES, registered as S4. (2) Dispersion: option C first, registered as S5 (report-only). (3) Core variables: age, duration, sex, smoker + calendar year and face band, not more granular. (4) Default `ti` margins: NOT changed now; the real fix is custom knot placement plus duplicated age/duration columns so `ti` knots differ from the `s()` knots (FUTURE in the plan). Cowork ILEC run sheet: written when S4/S5 are merged, so one run covers the amount basis, `ti` margins and both diagnostics; derived scalars only. Next session: R1 (docs only), per the plan order.
 
 ## 2026-12-28 - R1 DONE (ADR-272, ACCEPTED; docs only)
-Read at `6e6660b`. A row is one place outside the models that builds one or uses something from `experience_gam.py`, plus the parts nothing calls. `PenalizedTensorMIModel` and its conformance files are left out (ADR-271). The maintainer accepted every row and all five recommendations of ADR-272 on 2026-12-28 ("Accept all five").
+Read at `6e6660b`. A row is one place outside the models that builds one or uses something from `experience_gam.py`, plus the parts nothing calls. `PenalizedTensorMIModel` and its conformance files are left out: ADR-271 has since deleted them (PR #290), and no row or line number below changed. The maintainer accepted every row and all five recommendations of ADR-272 on 2026-12-28 ("Accept all five").
 
 **Counts: 6 migrate, 4 keep, 5 retire.** "Pricing-adjacent" means it writes a scale that `experience save` can store and `price --improvement-version` can then use. No row runs a fit inside a priced run.
 
@@ -94,11 +94,11 @@ Read at `6e6660b`. A row is one place outside the models that builds one or uses
 | C10 | ILEC trial (`scripts/gam_ilec_trial.py:41`) | `COUNT_MEASURES` | keep | no | `test_ilec_trial.py` |
 | C11 | dashboard legacy effects panel (`experience_improvement.py:176`) | `ExperienceGAM` | retire | no | `test_dashboard_flows.py` |
 | C12 | dashboard legacy surface, band width, CSV (`experience_improvement.py:177`) | `TensorMIModel` | retire | no | `test_dashboard_flows.py` |
-| C13 | `rpy2` oracle (`experience_oracle.py:186`) | `TensorMIModel`, `fitted_glm_arrays` | retire | no | `test_experience_oracle.py`; also imported by `test_experience_mgcv_conformance.py`, which PR #290 (ADR-271) deletes |
+| C13 | `rpy2` oracle (`experience_oracle.py:186`) | `TensorMIModel`, `fitted_glm_arrays` | retire | no | `test_experience_oracle.py` |
 | C14 | none: exported from `analytics`, only its own tests use it | `HierarchicalMIModel` | retire | no | `test_experience_mi_hierarchical.py` |
 | C15 | none: only its own tests use it | `GAMFitResult.export_to_mortality_csv` | retire | no (would write a mortality table) | `test_experience_gam.py` |
 
-**Not callers.** `assumptions/improvement.py` and `gam/effects.py` name the older classes in docstrings only. Notebook 06 reads the committed JSON and fits nothing. `test_experience_gam_ramp_diagnostic.py` is a record of how `TensorMIModel` behaves (`MEASUREMENT_gam_ramp_mechanism.md`); it lives as long as the model, and so does the band-coverage test that PR #290 adds. The REST API and the MCP server reach no older model.
+**Not callers.** `assumptions/improvement.py` and `gam/effects.py` name the older classes in docstrings only. Notebook 06 reads the committed JSON and fits nothing. `test_experience_gam_ramp_diagnostic.py` is a record of how `TensorMIModel` behaves (`MEASUREMENT_gam_ramp_mechanism.md`); it lives as long as the model, and so does `test_experience_mi_band_coverage.py` (ADR-271). The REST API and the MCP server reach no older model.
 
 **The pricing hand-off, and what pins it.** Fit (C1, C2) -> CUSTOM scale JSON -> `experience save` -> version store -> `load_improvement_version` in `pipeline.py` and `services/pricing.py`. Everything from the JSON on is independent of the fitter and stays: `test_experience_mi_custom_scale.py`, `test_cli_experience_versions.py`, `test_cli_config_improvement.py`, `test_pricing_improvement_version.py` and `TestVersionedImprovementSelector`. The five goldens select no version, so they check that nothing changes without one; they do not cover a fitted scale.
 

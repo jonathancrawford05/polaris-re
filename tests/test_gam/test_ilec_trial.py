@@ -4,6 +4,8 @@ comparison, and whole runs with a stand-in for R and, where R is installed, with
 import copy
 import importlib.util
 import json
+import shutil
+import subprocess
 import sys
 from pathlib import Path
 from types import ModuleType
@@ -13,10 +15,26 @@ import polars as pl
 import pytest
 
 from polaris_re.analytics.experience_loaders import ILEC_2012_19_COLUMN_MAP, load_ilec
-from polaris_re.analytics.experience_mgcv_conformance import rscript_mgcv_available
 from polaris_re.core.exceptions import PolarisValidationError
 
 ROOT = Path(__file__).resolve().parents[2]
+
+
+def _r_has_mgcv() -> bool:
+    """Whether ``Rscript`` is on the path and loads the two packages the trial's R script uses."""
+    rscript = shutil.which("Rscript")
+    if rscript is None:
+        return False
+    try:
+        done = subprocess.run(
+            [rscript, "-e", "library(mgcv); library(jsonlite)"],
+            capture_output=True,
+            timeout=120,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return done.returncode == 0
 
 
 def _load(name: str, path: Path) -> ModuleType:
@@ -248,7 +266,7 @@ def test_the_scratch_folder_must_be_outside_the_repository(ilec: Path) -> None:
 
 
 @pytest.mark.slow
-@pytest.mark.skipif(not rscript_mgcv_available(), reason="R with mgcv and jsonlite not installed")
+@pytest.mark.skipif(not _r_has_mgcv(), reason="R with mgcv and jsonlite not installed")
 def test_hgam_agrees_with_mgcv_on_made_up_cells(ilec: Path, tmp_path: Path) -> None:
     code, out = _run(ilec, tmp_path / "work", "Rscript", "T1_coarse", "T3c_coarse")
     assert code == 0

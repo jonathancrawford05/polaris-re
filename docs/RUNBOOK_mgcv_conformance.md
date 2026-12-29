@@ -1,6 +1,10 @@
 # Runbook — the `mgcv` conformance run
 
-> **Scope since 2026-12-26 (ADR-269):** the workflow and this runbook cover the penalized MI surface,
+> **2026-12-28 (ADR-271): nothing here can be run any more.** The penalized model, the workflow, the
+> scripts and the exchange files were deleted (last on main at `6e6660b`). Kept as the record of what the
+> run measured. `hgam`'s own CI compares `hgam` with `mgcv`.
+
+> **Scope from 2026-12-26 to 2026-12-28 (ADR-269):** the workflow and this runbook covered the penalized MI surface,
 > `experience_gam_penalized.py`. The GAM engine's comparisons moved out with the engine, to `hgam`.
 
 **What it settles:** three quantities the penalized MI surface reports were *adopted from
