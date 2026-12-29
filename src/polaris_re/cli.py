@@ -4026,15 +4026,24 @@ def _attach_base_rate_for_experience(
         raise typer.Exit(code=1) from exc
 
 
-def _check_model_flags(
-    backend: str, *, ks: dict[str, int | None], dfs: dict[str, int | None]
-) -> None:
-    """Refuse an unknown ``--model``, and a spline flag that the chosen model would ignore."""
-    if backend not in {"hgam", "legacy", "bayesian"}:
+def _choose_model(
+    model: str | None,
+    *,
+    ks: dict[str, int | None],
+    dfs: dict[str, int | None],
+    bayesian: bool = False,
+) -> str:
+    """The model to fit. Refuses an unknown ``--model``, two models at once, and a spline flag
+    that the chosen model would ignore."""
+    if model not in {None, "hgam", "legacy"}:
         console.print(
-            f"[red]Error:[/red] --model must be 'hgam' or 'legacy', got {escape(repr(backend))}."
+            f"[red]Error:[/red] --model must be 'hgam' or 'legacy', got {escape(repr(model))}."
         )
         raise typer.Exit(code=1)
+    if bayesian and model is not None:
+        console.print("[red]Error:[/red] give --model or --bayesian, not both.")
+        raise typer.Exit(code=1)
+    backend = "bayesian" if bayesian else model or "hgam"
     if backend != "legacy" and any(v is not None for v in dfs.values()):
         console.print(
             f"[red]Error:[/red] {' and '.join(dfs)} belong to --model legacy. With hgam, "
@@ -4044,6 +4053,7 @@ def _check_model_flags(
     if backend != "hgam" and any(v is not None for v in ks.values()):
         console.print(f"[red]Error:[/red] {' and '.join(ks)} belong to --model hgam.")
         raise typer.Exit(code=1)
+    return backend
 
 
 def _render_experience_mi(
@@ -4265,14 +4275,11 @@ def experience_improvement_cmd(
     if basis not in {"count", "amount"}:
         console.print(f"[red]Error:[/red] --basis must be 'count' or 'amount', got {basis!r}.")
         raise typer.Exit(code=1)
-    if bayesian and model is not None:
-        console.print("[red]Error:[/red] give --model or --bayesian, not both.")
-        raise typer.Exit(code=1)
-    backend = "bayesian" if bayesian else model or "hgam"
-    _check_model_flags(
-        backend,
+    backend = _choose_model(
+        model,
         ks={"--age-k": age_k, "--year-k": year_k},
         dfs={"--age-df": age_df, "--year-df": year_df},
+        bayesian=bayesian,
     )
     if project_horizon > 0 and backend == "legacy":
         console.print("[red]Error:[/red] --model legacy has no projection (--project-horizon).")
@@ -4540,8 +4547,8 @@ def experience_fit_cmd(
     if basis not in {"count", "amount"}:
         console.print(f"[red]Error:[/red] --basis must be 'count' or 'amount', got {basis!r}.")
         raise typer.Exit(code=1)
-    _check_model_flags(
-        "" if model == "bayesian" else model,
+    _choose_model(
+        model,
         ks={"--age-k": age_k, "--duration-k": duration_k},
         dfs={"--age-df": age_df, "--duration-df": duration_df},
     )
