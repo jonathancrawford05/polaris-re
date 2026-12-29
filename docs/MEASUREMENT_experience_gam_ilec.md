@@ -300,10 +300,10 @@ because the aggregation level is an explicit parameter (ADR-182) rather than a
 buried default.
 
 <!-- measurement-provenance
-fingerprint: bb92f69239b6f13901912dc84c1dafb6fb0301f9cb14a45c126a2a9a90f0e6d4
-generated: 2026-10-10
+fingerprint: 068acd3d25f382ca98919654b68b70f9fc0f5650117d153109b0f6e28240e424
+generated: 2026-12-29
 producer: scripts/experience_diligence.py
 method: asserted
-head: a290801
-note: 2026-10-10 ADR-256: the only closure change is an added exception class (core/exceptions.py PolarisRankDeficiencyWarning) and a UserWarning emitted by the parity-stack fit when a design has an unidentified direction. The measured path (identified designs, no warning raised, no numeric code touched) is unchanged; not regenerated.
+head: 7a9596e
+note: 2026-12-29 ADR-272 amendment 1 (R2-a): the shared contract (cell columns, base rate, static-base guard, MISurface, MIProjection) moved from experience_gam.py to experience_contract.py. The syntax tree of every moved and remaining definition is identical but for docstrings and two names that lost an underscore, so the measured path is unchanged; not regenerated.
 -->
