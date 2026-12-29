@@ -26176,3 +26176,11 @@ R2-a moves C7-C10 to `analytics/experience_contract.py`: the cell columns and me
 
 **Not measured:** the amount basis and real data (ADR-273, "Limits").
 
+**Amendment 1 (PROPOSED, 2026-12-29): the scale is estimated by default.**
+
+*Why.* `fit_improvement` and `fit_effects` treat deaths on the count basis as Poisson, as the older models did, and ADR-273 and ADR-274 measured them on Poisson data only. The committed reports on real data put the variance at 1.2 and 2.3 times the mean (ILEC) and 5.4 and 21.8 times (HMD). The older models then gave the same rates with bands that were too narrow. In `hgam` it also changes the rates: a penalised fit reads the extra variation as signal and smooths too little. A first look, not pre-registered (12 draws of three truths), had the Poisson fit at 1.7 times `TensorMIModel`'s error at a variance of 20 times the mean, and a fit with an estimated scale at 0.15 to 0.24 times.
+
+*Pre-registration (committed before the first run; `scripts/gam_extra_variation.py`).*
+- *Data:* the 8 cases of ADR-273 and the 8 of ADR-274, 20 draws each, seeds not used before. Variance 1, 2, 5 and 20 times the mean (negative binomial above 1), and Poisson once more with a hundredth of the lives.
+- *Bounds, for `hgam` with an estimated scale, in each case at each level:* no fit fails; the 95% band holds the truth in at least 90% of points on average; the RMS error is at most 1.10 times that of the Poisson `hgam` fit and of the older model as shipped.
+- *Rule:* if no bound is missed, estimate the scale by default on both bases. If one is, say so and put the choice to the maintainer with the pattern of misses.
