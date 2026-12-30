@@ -302,6 +302,49 @@ def test_the_module_imports_without_hgam() -> None:
     subprocess.run([sys.executable, "-c", code], check=True)
 
 
+# --- good and bad years (ADR-278) ---------------------------------------------------------------
+
+
+def _cells_with_good_and_bad_years() -> tuple[pl.DataFrame, np.ndarray]:
+    """``_cells`` over 20 years, with every year's deaths moved at all ages alike, by up to 2%."""
+    years = np.arange(2000, 2020)
+    shift = 0.01 * np.random.default_rng(3).standard_normal(years.size)
+    cells = _cells(years=years)
+    moved = pl.Series(np.tile(np.exp(shift), AGES.size))
+    return cells.with_columns(
+        death_count=pl.col("death_count") * moved * 20.0,
+        central_exposure=pl.col("central_exposure") * 20.0,
+    ), shift
+
+
+def test_a_bad_year_is_not_read_as_a_change_in_the_trend() -> None:
+    cells, shift = _cells_with_good_and_bad_years()
+    target = 1.0 - np.exp(-_step(AGES.astype(np.float64)))[:, None]
+
+    def error(year_effect: bool) -> float:
+        surface = fit_improvement(cells, year_effect=year_effect).improvement_surface()
+        return float(np.sqrt(np.mean((surface.mi_grid - target) ** 2)))
+
+    fitted = fit_improvement(cells)
+    assert fitted.year_effect
+    assert error(True) < 0.002 and error(False) > 2.0 * error(True)
+    # The years it sets aside are the ones that were moved, but for a straight line in time,
+    # which belongs to the trend.
+    effects = np.array(list(fitted.year_effects().values()))
+    time = np.arange(shift.size, dtype=np.float64)
+    straight = np.polyval(np.polyfit(time, shift, 1), time)
+    assert list(fitted.year_effects()) == list(range(2000, 2020))
+    assert np.corrcoef(effects, shift - straight)[0, 1] > 0.95
+
+
+def test_two_years_are_fitted_without_a_year_effect() -> None:
+    """A line through two years leaves nothing to tell a bad year by."""
+    two = fit_improvement(_cells(years=np.array([2010, 2011])))
+    three = fit_improvement(_cells(years=np.arange(2010, 2013)))
+    assert not two.year_effect and two.year_effects() == {} and "year_effect" not in two.formula
+    assert three.year_effect and len(three.year_effects()) == 3
+
+
 # --- the forward projection (ADR-276) -----------------------------------------------------------
 
 

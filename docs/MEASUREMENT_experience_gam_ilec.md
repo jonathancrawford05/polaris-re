@@ -300,10 +300,10 @@ because the aggregation level is an explicit parameter (ADR-182) rather than a
 buried default.
 
 <!-- measurement-provenance
-fingerprint: 003e38feb49b079716eed8bb97820171d702bcc50bfa0f290ad995df16c93a34
+fingerprint: ca418feb63a1ee19dc275a30562a47ff79bd9f51a6407e0489eb6c3ab3a6dc2f
 generated: 2026-12-30
 producer: scripts/experience_diligence.py
 method: asserted
-head: 174c5df
-note: not re-run. ADR-277 makes hgam the harness's default; these reports come from --model legacy, whose five command lines gave the same reports before and after on made-up caches, but for the added model line and rounding
+head: 62ed9f0
+note: not re-run. ADR-277 makes hgam the harness's default and ADR-278 gives that fit a year effect; these reports come from --model legacy, whose five command lines gave the same reports before and after on made-up caches, but for the added model line and rounding
 -->

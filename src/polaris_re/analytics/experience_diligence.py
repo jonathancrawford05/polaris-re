@@ -63,7 +63,12 @@ from polaris_re.analytics.experience_gam import (
     TensorMIModel,
     validate_spline_margin,
 )
-from polaris_re.analytics.experience_hgam import ImprovementFit, SplineSizes, fit_improvement
+from polaris_re.analytics.experience_hgam import (
+    YEAR_EFFECT,
+    ImprovementFit,
+    SplineSizes,
+    fit_improvement,
+)
 from polaris_re.analytics.experience_loaders import (
     ILEC_2012_19_COLUMN_MAP,
     ILEC_COLUMN_MAP,
@@ -1948,8 +1953,18 @@ def run_diligence(
                 f"the bands and also smooths the surface more, so both differ from a "
                 f"plain-Poisson fit."
             )
+        if result.year_effect:
+            smoothness["year_effects"] = {str(y): e for y, e in result.year_effects().items()}
+            caveats.append(
+                "Improvement here is the underlying trend. Each calendar year has its own effect "
+                "on the deaths of all ages (`year_effects`, on the log scale: +0.01 is a year 1% "
+                "worse than the trend), and the rates and bands leave it out. The model cannot "
+                "tell a run of bad years from a slower trend, and over 8 years or fewer the bands "
+                "are somewhat too narrow (ADR-278)."
+            )
         for term in terms:
-            if term.saturated:
+            # A random effect has no limit to raise.
+            if term.saturated and term.label != YEAR_EFFECT:
                 caveats.append(
                     f"`{term.label}` uses {term.edf:.1f} of the {term.n_coef} degrees of "
                     f"freedom it can have, so its limit, and not the data, may be setting its "

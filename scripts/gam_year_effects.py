@@ -5,8 +5,9 @@
 In a bad year, such as one with a severe flu season, deaths rise at all ages at once. That is not a
 change in the underlying rate, but a smooth in calendar year may follow it. Here the underlying
 improvement is known, and every year gets its own effect on the deaths of all ages. Two models are
-fitted to the same draws: ``fit_improvement`` as shipped, and the same with a random effect for the
-year, ``s(year_effect, bs="re")``, which the improvement leaves out. Both are compared with the
+fitted to the same draws: ``fit_improvement`` as it was then shipped, which is now
+``year_effect=False``, and the same with a random effect for the year, ``s(year_effect, bs="re")``,
+which the improvement leaves out and which is now the default. Both are compared with the
 underlying improvement, not with the realised change from one year to the next: a projection starts
 from the first. Closed-form truth, not ``mgcv`` parity. Prints Markdown. The settings, seeds, bounds
 and rules below were committed before the first run. A miss is a result.
@@ -60,9 +61,10 @@ EFFECTS: Final[dict[str, tuple[float, float]]] = {
 
 1% is what the committed ILEC reports show: their standardised A/E by year strays 0.94% to 1.17%
 (standard deviation) from a straight line or a parabola, where chance in 540,000 deaths gives 0.14%.
-The HMD reports carry no series by year. There the shipped model and the older one differ by 0.39 and
-0.57 points in single years, which effects of about 0.5% or more would give. So 0.5% and 2% bracket
-it. The persistent case breaks the model's assumption that years are independent. It has no bound.
+The HMD reports carry no series by year. There the shipped model and the older one differ by 0.39
+and 0.57 points in single years, which effects of about 0.5% or more would give. So 0.5% and 2%
+bracket it. The persistent case breaks the model's assumption that years are independent. It has no
+bound.
 """
 
 VARIATION: Final = 2.0
@@ -195,7 +197,7 @@ def measure(case: Case) -> dict[str, dict[str, tuple[float, float, float]] | Non
     cells = draw(*case)
     out: dict[str, dict[str, tuple[float, float, float]] | None] = {}
     try:
-        shipped = fit_improvement(cells)
+        shipped = fit_improvement(cells, year_effect=False)
     except PolarisComputationError:
         return {SHIPPED: None, CANDIDATE: None}
     for name in (SHIPPED, CANDIDATE):

@@ -7,7 +7,9 @@ experience_hgam.py: the experience models fitted with the published ``hgam`` pac
 
 :func:`fit_improvement` replaces ``TensorMIModel``: grouped cells in, an
 :class:`~polaris_re.analytics.experience_contract.MISurface` out. It adds
-``s(calendar_year) + ti(attained_age, calendar_year)``.
+``s(calendar_year) + ti(attained_age, calendar_year)``, and a random effect for each year. In a bad
+year deaths rise at every age at once, and without that term the model reads it as a change in the
+trend (ADR-278). The improvement it reports is the underlying one: the year effects are left out.
 
 Both fit by REML through :mod:`polaris_re.gam.hgam_adapter`. The spline sizes ``k`` are upper
 limits: the penalty decides how much of them is used, where the older models' ``df`` was used in
@@ -55,6 +57,10 @@ __all__ = [
 _OFFSET = "log_expected"
 _MIN_CR_K = 3
 """The smallest ``k`` of a cubic regression spline."""
+YEAR_EFFECT = "s(year_effect)"
+"""Label of the random effect for the calendar year."""
+MIN_YEARS_FOR_EFFECT = 3
+"""A straight line fits two years exactly, so nothing is left to tell a bad year by."""
 
 
 @dataclass(frozen=True)
@@ -204,6 +210,18 @@ class ImprovementFit(_Fitted):
     age_varying: bool
     observed_ages: tuple[int, int]
     observed_years: tuple[int, int]
+    year_effect: bool
+    """Whether the model has a random effect for the year, which the surface leaves out."""
+
+    def year_effects(self) -> dict[int, float]:
+        """The effect of each year on log deaths at all ages: +0.01 is a year 1% worse than the
+        trend. Shrunk towards 0, as random effects are. Empty without the term."""
+        if not self.year_effect:
+            return {}
+        block = next(b for b in self.fit.design["term_blocks"] if b["label"] == YEAR_EFFECT)
+        years = self.frame["year_effect"].dtype.categories.to_list()  # type: ignore[attr-defined]
+        effects = self.fit.coef_full[block["start"] : block["end"]]
+        return {int(y): float(e) for y, e in zip(years, effects, strict=True)}
 
     def improvement_surface(
         self,
@@ -463,6 +481,7 @@ def fit_improvement(
     age_varying: bool = True,
     sizes: SplineSizes | None = None,
     overdispersion: bool | None = None,
+    year_effect: bool = True,
     allow_generational_base: bool = False,
 ) -> ImprovementFit:
     """Fit the improvement model to grouped experience cells.
@@ -476,6 +495,8 @@ def fit_improvement(
         sizes: upper limits on each smooth.
         overdispersion: True estimates the scale (quasi-Poisson), False fits Poisson. The default
             estimates it for amounts, and for counts when their dispersion is above 1.
+        year_effect: give each calendar year a random effect on the deaths of all ages, so that a
+            good or bad year is not read as a change in the trend. Left out below three years.
         allow_generational_base: skip the check that ``q_base`` is static. The surface is then
             improvement beyond what the base already assumes.
 
@@ -485,13 +506,19 @@ def fit_improvement(
         ImportError: ``hgam`` is not installed; the message says how to install it.
     """
     deaths, expected = _checked_cells(cells, basis, {"calendar_year"})
-    if cells["calendar_year"].n_unique() < 2:
+    n_years = cells["calendar_year"].n_unique()
+    if n_years < 2:
         raise PolarisValidationError(
             "An improvement trend needs more than one distinct calendar_year."
         )
     if not allow_generational_base:
         assert_static_base(cells)
     frame, factors = _model_frame(cells, expected)
+    year_effect = year_effect and n_years >= MIN_YEARS_FOR_EFFECT
+    if year_effect:
+        # Text, so that the model takes it as a category. It is the same at both ends of a contrast,
+        # so it drops out of the improvement.
+        frame = frame.with_columns(year_effect=_as_factor(cells["calendar_year"]))
     sizes = sizes or SplineSizes()
     formula = _formula(
         deaths,
@@ -501,6 +528,7 @@ def fit_improvement(
             _interaction(sizes.interaction, frame) if age_varying else None,
             _duration(sizes.duration, frame),
             *factors,
+            's(year_effect, bs="re")' if year_effect else None,
         ],
     )
     fit, scaled = _fit(formula, frame, basis, overdispersion)
@@ -517,4 +545,5 @@ def fit_improvement(
         overdispersion_applied=scaled,
         observed_ages=(int(ages.min()), int(ages.max())),  # type: ignore[arg-type]
         observed_years=(int(years.min()), int(years.max())),  # type: ignore[arg-type]
+        year_effect=year_effect,
     )
