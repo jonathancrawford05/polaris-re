@@ -26510,7 +26510,7 @@ The older model's error grows to 5 to 20 percentage points and its band holds th
 
 ## ADR-279: A year effect that varies by age, tested twice; `fit_improvement` gets one that changes in a straight line with age (ACCEPTED)
 
-**Status:** ACCEPTED 2026-12-30 UTC (proposed the same day). The maintainer asked for both tests ("Yes, test it", "Run the test"). Asked in the working conversation "Should I make the age-varying year effect hgam's default?", and told that the rules set before the test said to keep the old one by a single limit of 240, they answered "Make it the default". It amends ADR-275, ADR-276, ADR-277 and ADR-278, whose year effect was the same at all ages. No priced result changes by itself: pricing reads a stored scale.
+**Status:** ACCEPTED 2026-12-30 UTC (proposed the same day). The maintainer asked for both tests ("Yes, test it", "Run the test"). Asked in the working conversation "Should I make the age-varying year effect hgam's default?", and told that the rules set before the test said to keep the old one by a single limit of 240, they answered "Make it the default". Asked then whether they accept the four existing tests that PR #299 changes, each named in the pull request, they answered "Accept the tests". It amends ADR-275, ADR-276, ADR-277 and ADR-278, whose year effect was the same at all ages. No priced result changes by itself: pricing reads a stored scale.
 
 Below, *default* is the default at the time of the tests, ADR-278's.
 
