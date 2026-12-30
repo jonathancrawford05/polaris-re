@@ -37,8 +37,11 @@ def harness_fits(argv: list[str]) -> tuple[ImprovementFit, ImprovementFit]:
         return slope
 
     experience_diligence.fit_improvement = keep  # type: ignore[attr-defined]
-    with contextlib.redirect_stdout(io.StringIO()):
-        status = run_harness(argv)
+    try:
+        with contextlib.redirect_stdout(io.StringIO()):
+            status = run_harness(argv)
+    finally:
+        experience_diligence.fit_improvement = fit_improvement  # type: ignore[attr-defined]
     if status or not kept:
         raise SystemExit(status or "The harness fitted no model; leave out --model legacy.")
     return kept[0]

@@ -234,7 +234,7 @@ class ImprovementFit(_Fitted):
     def year_effects(self, age: float | None = None) -> dict[int, float]:
         """The effect of each year on log deaths at ``age``, by default at the average age at
         death: +0.01 is a year 1% worse than the trend. Shrunk towards 0, as random effects are.
-        Empty without the term."""
+        Empty without the term. Outside ``observed_ages`` it only extends the straight line."""
         if not self.year_effect:
             return {}
         years = self.frame["year_effect"].dtype.categories.to_list()  # type: ignore[attr-defined]

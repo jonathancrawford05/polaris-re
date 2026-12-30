@@ -148,6 +148,20 @@ def test_overdispersion_widens_the_band() -> None:
     assert np.mean(wide.mi_upper - wide.mi_lower) > np.mean(narrow.mi_upper - narrow.mi_lower)
 
 
+def test_the_default_widens_its_band_when_counts_vary_more_than_poisson() -> None:
+    """On the default model, year effects included. The band is at least 7 times as wide for the
+    seeds 5 to 12."""
+    rng = np.random.default_rng(5)
+    deaths = _cells()["death_count"]
+    poisson = pl.Series(rng.poisson(deaths.to_numpy()).astype(np.float64))
+    varied = deaths * pl.Series(rng.gamma(4.0, 0.25, AGES.size * YEARS.size))
+    narrow, wide = (
+        fit_improvement(_cells().with_columns(death_count=d), sizes=SMALL).improvement_surface()
+        for d in (poisson, varied)
+    )
+    assert np.mean(wide.mi_upper - wide.mi_lower) > 3.0 * np.mean(narrow.mi_upper - narrow.mi_lower)
+
+
 @pytest.mark.parametrize("fit", [fit_improvement, fit_effects])
 def test_counts_have_their_scale_estimated_only_when_they_vary_more_than_poisson(fit) -> None:  # type: ignore[no-untyped-def]
     rng = np.random.default_rng(7)
