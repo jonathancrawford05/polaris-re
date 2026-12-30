@@ -5,8 +5,9 @@ surface from grouped, ILEC-shaped experience.
 The closed-form / statutory-deck packs in :mod:`polaris_re.analytics.validation`
 prove the *pricing* engine reproduces authoritative references. This module is
 the analogue for the **data-driven experience-analysis** capability (the A4'
-epic): a diligence-grade, network-free demonstration that the tensor
-mortality-improvement GAM (:class:`~polaris_re.analytics.experience_gam.TensorMIModel`)
+epic): a diligence-grade, network-free demonstration that the mortality-improvement
+GAM behind ``polaris experience improvement``
+(:func:`~polaris_re.analytics.experience_hgam.fit_improvement`, fitted with ``hgam``)
 recovers a *known* improvement surface from grouped experience.
 
 It is a **recovery identity**, the experience-analysis analogue of the whole-life
@@ -17,20 +18,24 @@ Table from its *published law* rather than a hand-copied column). The deck:
    experience extract whose ``Death Count`` is the *expected* deaths under that
    surface: ``d(x, y) = E · q0(x) · (1 - MI(x))**(y - base_year)`` with ``q0(x)``
    a cited parametric static base. Because the improvement is constant across
-   calendar years, ``log d(x, y)`` is linear in ``y`` with an age-varying slope —
-   a function the tensor-product B-spline basis spans exactly.
+   calendar years, ``log d(x, y)`` is linear in ``y`` with an age-varying slope. The
+   slope ``log(1 - MI(x))`` is itself linear in ``x``, so the penalty of the ``ti`` term,
+   which is on curvature, leaves the injected surface alone.
 2. Feeds that extract through the real
    :func:`~polaris_re.analytics.experience_loaders.load_ilec` loader (the
    *loaders-not-data* discipline — no proprietary ILEC or MIM-2021 table is
    vendored; the synthetic extract is generated in a temp file at run time).
-3. Fits the tensor MI surface and checks the recovered ``MI_x(y)`` against the
+3. Fits the improvement surface and checks the recovered ``MI_x(y)`` against the
    injected target within a tight, documented tolerance.
 
 Two sub-decks: a **flat** improvement recovered by a separable age+calendar fit,
 and an **age-declining** improvement (the general shape of the SOA MIM-2021 / CIA
 aggregate scales — higher improvement at younger attained ages, tapering toward
 the oldest) recovered by the age-varying tensor fit. Both recover the injected
-surface to numerical precision (observed residual < 3e-12).
+surface to numerical precision (observed residual < 1e-11).
+
+The slope was linear in ``MI`` itself until ADR-275. The unpenalised model of the time
+held that; a penalised fit bends it by 4e-5, which is its design and not an error.
 
 The reference values are the *injected* parametric targets, not vendored
 proprietary MIM-2021/CIA numbers — the deck's claim is "the GAM recovers a known
@@ -40,19 +45,24 @@ literal calendar years (no wall-clock read — ADR-074). ADR-150.
 """
 
 import tempfile
-import warnings
 from collections.abc import Callable
 from pathlib import Path
+from typing import Final
 
 import numpy as np
 import polars as pl
 
-from polaris_re.analytics.experience_gam import MISurface
+from polaris_re.analytics.experience_contract import MISurface
 from polaris_re.analytics.validation import (
     ValidationCase,
     ValidationCategory,
     ValidationReport,
     ValidationResult,
+)
+from polaris_re.core.verification import (
+    ComparedQuantity,
+    ComparisonProvenance,
+    VerificationClaim,
 )
 
 __all__ = [
@@ -78,27 +88,44 @@ _MAKEHAM_C = 10.0**0.04
 _FLAT_MI = 0.015
 
 # Age-declining improvement in the general shape of the SOA MIM-2021 / CIA
-# aggregate scales: 2.0% per year at age 40 tapering linearly to 0.5% at age 85.
+# aggregate scales: 2.0% per year at age 40 tapering to 0.5% at age 85, straight on the
+# log(1 - MI) scale.
 _MI_YOUNG = 0.020
 _MI_OLD = 0.005
 _MI_AGE_LO = 40.0
 _MI_AGE_HI = 85.0
 
 # Recovery tolerance. The injected improvement is constant across calendar years,
-# so the target is spanned exactly by the tensor B-spline basis; the residual is
-# purely numerical (observed < 3e-12). 1e-6 guards platform BLAS variation while
+# and log(1 - MI) is linear in age, so no smoothing penalty acts on the target; the residual
+# is purely numerical (observed < 1e-11). 1e-6 guards platform BLAS variation while
 # staying ~1e-4 of a 1.5% improvement.
 _ATOL = 1e-6
 
 _SOURCE = (
-    "Recovery identity — tensor MI GAM refit of a known injected improvement "
+    "Recovery identity — hgam (REML) refit of a known injected improvement "
     "surface (MIM-2021 / CIA-style age-declining shape) fed through load_ilec; "
     "reference is the injected parametric target, not vendored MIM-2021 tables."
 )
 _RATIONALE = (
-    "Improvement constant across calendar years => log q(x,y) linear in y with an "
-    "age-varying slope, spanned exactly by the tensor B-spline basis; recovery is "
-    "numerical (observed residual < 3e-12). atol=1e-6 guards platform BLAS variation."
+    "Improvement constant across calendar years and log(1 - MI) linear in age => the "
+    "smoothing penalties leave the target alone; recovery is "
+    "numerical (observed residual < 1e-11). atol=1e-6 guards platform BLAS variation."
+)
+
+RECOVERY_CLAIM: Final = VerificationClaim(
+    claim=(
+        "The deck computes MI_x(y) from the injected closed form; fit_improvement (hgam) computes "
+        "it from the expected deaths that form implies; compared at every age and year. "
+        "Closed-form truth recovery, not mgcv parity."
+    ),
+    quantities=(
+        ComparedQuantity(
+            quantity="residual",
+            left_producer="experience_validation injected MI(x)",
+            right_producer="experience_hgam.fit_improvement on expected deaths",
+            provenance=ComparisonProvenance.INDEPENDENT,
+        ),
+    ),
 )
 
 
@@ -113,10 +140,14 @@ def _flat_mi(ages: np.ndarray) -> np.ndarray:
 
 
 def _agevarying_mi(ages: np.ndarray) -> np.ndarray:
-    """Injected age-declining annual improvement (MIM-2021/CIA-style shape)."""
+    """Injected age-declining annual improvement (MIM-2021/CIA-style shape).
+
+    ``log(1 - MI)`` is linear in age between the two endpoints.
+    """
     a = ages.astype(np.float64)
     frac = (a - _MI_AGE_LO) / (_MI_AGE_HI - _MI_AGE_LO)
-    return (_MI_YOUNG + (_MI_OLD - _MI_YOUNG) * frac).astype(np.float64)
+    log_young, log_old = np.log1p(-_MI_YOUNG), np.log1p(-_MI_OLD)
+    return np.asarray(-np.expm1(log_young + (log_old - log_young) * frac), dtype=np.float64)
 
 
 def _synthetic_ilec_frame(mi_fn: Callable[[np.ndarray], np.ndarray]) -> pl.DataFrame:
@@ -156,14 +187,9 @@ def _synthetic_ilec_frame(mi_fn: Callable[[np.ndarray], np.ndarray]) -> pl.DataF
 
 
 def _recover_surface(mi_fn: Callable[[np.ndarray], np.ndarray], *, age_varying: bool) -> MISurface:
-    """Refit the tensor MI surface from a synthetic ILEC extract and return the
+    """Refit the improvement surface from a synthetic ILEC extract and return the
     recovered :class:`MISurface` over the full ``(_AGES, _YEARS)`` grid."""
-    from statsmodels.tools.sm_exceptions import (
-        ConvergenceWarning,
-        PerfectSeparationWarning,
-    )
-
-    from polaris_re.analytics.experience_gam import TensorMIModel
+    from polaris_re.analytics.experience_hgam import fit_improvement
     from polaris_re.analytics.experience_loaders import load_ilec
 
     frame = _synthetic_ilec_frame(mi_fn)
@@ -176,16 +202,7 @@ def _recover_surface(mi_fn: Callable[[np.ndarray], np.ndarray], *, age_varying: 
     ages = cells["attained_age"].to_numpy()
     cells = cells.with_columns(pl.Series("q_base", _q0(ages), dtype=pl.Float64))
 
-    with warnings.catch_warnings():
-        # Noiseless expected-death data fits the Poisson mean exactly, which
-        # statsmodels flags as perfect separation / no residual to converge on.
-        # Both are benign here — an *exact* fit is precisely the point of a
-        # recovery identity — so filter only these two, nothing else.
-        warnings.simplefilter("ignore", PerfectSeparationWarning)
-        warnings.simplefilter("ignore", ConvergenceWarning)
-        model = TensorMIModel(cells, basis="count", age_varying=age_varying)
-        result = model.fit()
-
+    result = fit_improvement(cells, basis="count", age_varying=age_varying)
     return result.improvement_surface(ages=_AGES, years=_YEARS)
 
 
@@ -251,7 +268,7 @@ def run_experience_improvement_benchmarks() -> ValidationReport:
             source=_SOURCE,
             description=(
                 "Inject a known annual improvement surface into an ILEC-shaped "
-                "experience extract (expected deaths), refit the tensor MI GAM via "
+                "experience extract (expected deaths), refit the hgam improvement model via "
                 "load_ilec, and recover MI at this (age, year)."
             ),
             expected=expected,

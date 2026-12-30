@@ -4,12 +4,12 @@ These tests exercise ``polaris_re.analytics.experience_validation`` — the
 experience-analysis analogue of the closed-form / statutory decks. The reference
 is a *recovery identity*: a known annual mortality-improvement surface is injected
 into a synthetic, ILEC-source-schema experience extract, fed through the real
-``load_ilec`` loader (loaders-not-data), refit by the tensor MI GAM, and the
+``load_ilec`` loader (loaders-not-data), refit by ``fit_improvement``, and the
 recovered ``MI_x(y)`` is checked against the injected target.
 
-Because the injected improvement is constant across calendar years, the target is
-spanned exactly by the tensor B-spline basis, so recovery is numerical (observed
-residual < 3e-12) and the deck is a diligence-grade, network-free identity — no
+Because the injected improvement is constant across calendar years and ``log(1 - MI)`` is
+linear in age, no smoothing penalty acts on the target, so recovery is numerical (observed
+residual < 1e-11) and the deck is a diligence-grade, network-free identity — no
 proprietary ILEC or MIM-2021 table is vendored. Everything is pinned to literal
 calendar years (ADR-074: no wall-clock read), so the report is deterministic.
 """
@@ -84,9 +84,10 @@ class TestInjectedTargets:
         [
             (40, 0.020),  # young endpoint
             (85, 0.005),  # old endpoint
-            (45, 0.020 - 0.015 * 5 / 45),
-            (60, 0.020 - 0.015 * 20 / 45),
-            (75, 0.020 - 0.015 * 35 / 45),
+            # Between them (1 - MI) is a weighted geometric mean of the endpoints' (ADR-275).
+            (45, 1.0 - 0.980 ** (40 / 45) * 0.995 ** (5 / 45)),
+            (60, 1.0 - 0.980 ** (25 / 45) * 0.995 ** (20 / 45)),
+            (75, 1.0 - 0.980 ** (10 / 45) * 0.995 ** (35 / 45)),
         ],
     )
     def test_agevarying_target_shape(self, age: int, expected: float) -> None:

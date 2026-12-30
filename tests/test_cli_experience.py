@@ -109,6 +109,65 @@ def test_frequentist_improvement_recovers_flat_mi_and_emits_scale(tmp_path: Path
     np.testing.assert_allclose(improved, expected, rtol=1e-9)
 
 
+@pytest.mark.parametrize(
+    ("flags", "backend"),
+    [
+        (["--age-k", "6", "--year-k", "4"], "hgam"),
+        (["--model", "legacy", "--age-df", "5", "--year-df", "3"], "legacy"),
+    ],
+)
+def test_improvement_uses_hgam_and_still_offers_the_older_model(
+    tmp_path: Path, flags: list[str], backend: str
+) -> None:
+    """Both recover the flat 1.5%; the summary names the one that ran."""
+    exp, grid = tmp_path / "exp.csv", tmp_path / "grid.csv"
+    _write_experience_csv(exp, mi=0.015)
+    result = runner.invoke(
+        app, ["experience", "improvement", "-e", str(exp), "--grid-out", str(grid), *flags]
+    )
+    assert result.exit_code == 0, result.output
+    assert f"{backend} (in-window" in result.output
+    np.testing.assert_allclose(pl.read_csv(grid)["mi"].to_numpy(), 0.015, atol=1e-6)
+
+
+@pytest.mark.parametrize(
+    ("flags", "message"),
+    [
+        (["--model", "other"], "--model must be"),
+        (["--model", "bayesian"], "--model must be"),
+        (["--year-df", "4"], "belong to --model legacy"),
+        (["--model", "legacy", "--year-k", "5"], "belong to --model hgam"),
+        (["--bayesian", "--model", "hgam"], "not both"),
+        (["--bayesian", "--age-k", "9"], "belong to --model hgam"),
+    ],
+)
+def test_improvement_refuses_a_flag_of_another_model(
+    tmp_path: Path, flags: list[str], message: str
+) -> None:
+    exp = tmp_path / "exp.csv"
+    _write_experience_csv(exp)
+    result = runner.invoke(app, ["experience", "improvement", "-e", str(exp), *flags])
+    assert result.exit_code == 1
+    assert message in " ".join(result.output.split())
+
+
+@pytest.mark.parametrize("command", ["improvement", "benchmark"])
+def test_without_hgam_improvement_and_benchmark_say_how_to_install_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, command: str
+) -> None:
+    exp = tmp_path / "exp.csv"
+    _write_experience_csv(exp)
+    monkeypatch.delitem(sys.modules, "polaris_re.gam.hgam_adapter", raising=False)
+    monkeypatch.setitem(sys.modules, "hgam", None)
+    args = {
+        "improvement": ["experience", "improvement", "-e", str(exp)],
+        "benchmark": ["benchmark", "--pack", "experience"],
+    }[command]
+    result = runner.invoke(app, args)
+    assert result.exit_code == 1
+    assert "[hgam] optional extra" in " ".join(result.output.split())
+
+
 def test_grid_out_writes_long_format(tmp_path: Path) -> None:
     """``--grid-out`` writes the MI_x(y) surface in long format with the band."""
     exp = tmp_path / "exp.csv"
@@ -403,6 +462,7 @@ def test_fit_uses_hgam_and_still_offers_the_older_model(tmp_path: Path) -> None:
     ("flags", "message"),
     [
         (["--model", "other"], "--model must be"),
+        (["--model", "bayesian"], "--model must be"),
         (["--age-df", "6"], "belong to --model legacy"),
         (["--duration-df", "4"], "belong to --model legacy"),
         (["--model", "legacy", "--age-k", "8"], "belong to --model hgam"),

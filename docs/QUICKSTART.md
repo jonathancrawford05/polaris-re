@@ -1318,7 +1318,7 @@ API below).
 ### Fit an improvement surface and emit a CUSTOM scale
 
 ```bash
-# Frequentist tensor MI surface (delta-method band) → emit an ImprovementScale.CUSTOM scale
+# Improvement surface fitted with hgam (REML, delta-method band) → emit an ImprovementScale.CUSTOM scale
 uv run polaris experience improvement \
   --experience experience_cells.csv \
   --table soa_vbt_2015 \
@@ -1338,8 +1338,16 @@ uv run polaris experience improvement \
 `--output` writes the `MortalityImprovement` (`ImprovementScale.CUSTOM`) JSON — the artifact the
 versioned store and the pricing config consume. `--grid-out` writes the raw `MI_x(y)` grid
 (long-format, with band). `--project-horizon` requires `--bayesian` (the projection anchors on the
-posterior). Tuning knobs: `--age-df` / `--year-df` (spline flexibility), `--basis {count,amount}`,
-`--confidence-level`, `--age-varying/--no-age-varying`, `--convergence-period`.
+posterior). Tuning knobs: `--age-k` / `--year-k` (upper limits on the splines; the fit decides how
+much of them to use), `--basis {count,amount}`, `--confidence-level`,
+`--age-varying/--no-age-varying`, `--convergence-period`.
+
+The fit needs the optional extra `hgam` (`uv sync --all-extras` includes it). `--model legacy` fits
+the older tensor spline, which needs the `ml` extra; its own `--age-df` and `--year-df` only apply
+there. The two models give different rates, so note which one a saved basis came from (`--label`).
+When counts vary more than Poisson, as real experience does, the `hgam` fit estimates by how much. It
+then smooths more and widens its bands to match.
+`--bayesian` is a third model and needs neither.
 
 ### Inspect per-feature effect shapes (diagnostics)
 
@@ -1445,7 +1453,8 @@ projected_scale = projection.to_mortality_improvement()    # band narrows to the
 Population data loads via `load_hmd(deaths_path, exposures_path)` (HMD 1x1 Deaths/Exposures →
 by-count cells; `fetch_hmd` is a fetch-and-cache helper) and insured grouped files via
 `load_ilec(path, basis="both")`. Neither ships data — you supply the cached/licensed file. The
-recovery-identity validation deck runs headless via `polaris benchmark --pack experience`.
+recovery-identity validation deck runs headless via `polaris benchmark --pack experience`, and needs
+the `hgam` extra, as does the default full pack.
 
 ### Static diagnostic plots (`[viz]` extra)
 
