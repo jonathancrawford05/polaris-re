@@ -26508,9 +26508,9 @@ The older model's error grows to 5 to 20 percentage points and its band holds th
 
 ---
 
-## ADR-279: A year effect that varies by age was tested, and the default stays as it is (PROPOSED)
+## ADR-279: A year effect that varies by age, tested twice; no default is changed (PROPOSED)
 
-**Status:** PROPOSED 2026-12-30 UTC. The maintainer asked for the test ("Yes, test it"). Nothing is changed.
+**Status:** PROPOSED 2026-12-30 UTC. The maintainer asked for both tests ("Yes, test it", "Run the test"). Nothing is changed.
 
 **Why it was tested.** ADR-278 gives each calendar year one effect on the deaths of all ages. On HMD that looks wrong: in a rough regression on the maintainer's machine (not repeated here, no report committed), a year's effect below age 70 was 0.4 to 0.7 of the fitted one, and at 80 to 89 it was 1.2 to 1.4. So the bands at older ages might be too narrow.
 
@@ -26618,6 +26618,109 @@ Rule 4: average error at 80-90 over older and separate effects, single and last 
 - *It does help the short series.* On 8 years with many deaths and 1%, it takes the last year's error at 80 to 90 from 0.73 to 0.53 points and its coverage from 87% to 91%. Where years are equal at all ages, or do not exist, it costs nothing in error or coverage. On time, the seconds above flatter slope and curve: they leave out the first Poisson fit, which decides the family. With it, slope took 8 to 10 seconds on 30 years in the pilot, against 4 to 7 for the default, and the same 2 on 8 years.
 - *Rule 3: curve is not recommended.* It is the most accurate where older ages are hit harder. But where years are equal at all ages, on 8 years, its error is up to twice the default's and its band covers 66% to 81% of single and last years.
 
-**Recommendation.** Keep the default. The rules were set for the 30-year series, so what slope does for 8 years is a finding to follow up and not a reason to change. It matters only if ILEC's good and bad years hit older ages harder, which nobody has checked. `scripts/check_year_effect_by_age.py` measures that on the maintainer's machine, for ILEC and HMD. If they do, slope deserves a second test with rules set for short series.
+**After the first test.** Keep the default. The rules were set for the 30-year series, so what slope does for 8 years is a finding to follow up and not a reason to change. `scripts/check_year_effect_by_age.py` measures on the maintainer's machine whether years hit older ages harder in ILEC and HMD. The maintainer has run it on ILEC. What it found is not recorded here, because publishing ILEC findings is their decision (`DATA_LICENSING.md`). They then asked for the second test ("Run the test").
 
-**Limits.** Ages 40 to 90 and counts only. One pattern by age for older ages, chosen to look like HMD's. Effects that last over several years, or follow a cohort, are not tested, nor is an effect of duration. The extra variation is independent from cell to cell. Only the real data can say which pattern holds.
+**Second test: short series** (`scripts/gam_year_effect_short_series.py`; settings, seeds, bounds and rules committed at `50be96c`, one run). That commit's docstring was reworded, before it was pushed, while the run was going; no setting changed. It compares the default, slope, and *levelled*, which is slope kept level below age 60. A fourth pattern gives the ages below 55 good and bad years of their own.
+
+**Parity comparison** — independently produced on both sides: `error`, `coverage`. Closed-form truth recovery, not `mgcv` parity.
+
+Error (RMS) in percentage points of annual improvement / coverage of the 95% band, over the two truths. Draws a row: 8 years, large 160, 8 years, small 80, 6 years, large 80, 30 years, large 40.
+
+| series | yearly effect | model | single years, 40-49 | single years, 50-69 | single years, 70-79 | single years, 80-90 | last year, 40-49 | last year, 50-69 | last year, 70-79 | last year, 80-90 | window, 40-49 | window, 50-69 | window, 70-79 | window, 80-90 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 8 years, large | none | default | 0.18 / 0.98 | 0.13 / 0.96 | 0.12 / 0.97 | 0.14 / 0.98 | 0.22 / 0.98 | 0.17 / 0.97 | 0.17 / 0.97 | 0.20 / 0.97 | 0.16 / 0.97 | 0.11 / 0.95 | 0.09 / 0.95 | 0.11 / 0.94 |
+| 8 years, large | none | slope | 0.17 / 0.98 | 0.13 / 0.97 | 0.12 / 0.97 | 0.13 / 0.98 | 0.21 / 0.98 | 0.17 / 0.97 | 0.16 / 0.98 | 0.18 / 0.97 | 0.16 / 0.97 | 0.10 / 0.95 | 0.09 / 0.95 | 0.11 / 0.95 |
+| 8 years, large | none | levelled | 0.17 / 0.98 | 0.13 / 0.97 | 0.12 / 0.97 | 0.13 / 0.98 | 0.21 / 0.98 | 0.17 / 0.97 | 0.16 / 0.98 | 0.18 / 0.97 | 0.16 / 0.97 | 0.10 / 0.95 | 0.09 / 0.95 | 0.10 / 0.95 |
+| 8 years, large | equal, 1% | default | 0.51 / 0.83 | 0.49 / 0.80 | 0.49 / 0.80 | 0.49 / 0.81 | 0.65 / 0.83 | 0.63 / 0.79 | 0.63 / 0.77 | 0.63 / 0.78 | 0.39 / 0.80 | 0.36 / 0.76 | 0.36 / 0.77 | 0.37 / 0.79 |
+| 8 years, large | equal, 1% | slope | 0.52 / 0.83 | 0.50 / 0.80 | 0.50 / 0.80 | 0.50 / 0.81 | 0.69 / 0.82 | 0.67 / 0.78 | 0.67 / 0.77 | 0.66 / 0.77 | 0.39 / 0.80 | 0.36 / 0.76 | 0.36 / 0.77 | 0.37 / 0.79 |
+| 8 years, large | equal, 1% | levelled | 0.52 / 0.84 | 0.50 / 0.80 | 0.50 / 0.80 | 0.50 / 0.81 | 0.69 / 0.82 | 0.67 / 0.78 | 0.67 / 0.77 | 0.66 / 0.77 | 0.39 / 0.80 | 0.36 / 0.76 | 0.37 / 0.77 | 0.37 / 0.79 |
+| 8 years, large | older, 1% | default | 0.41 / 0.93 | 0.35 / 0.91 | 0.45 / 0.84 | 0.61 / 0.78 | 0.50 / 0.93 | 0.44 / 0.92 | 0.60 / 0.83 | 0.80 / 0.78 | 0.28 / 0.94 | 0.26 / 0.89 | 0.34 / 0.79 | 0.42 / 0.74 |
+| 8 years, large | older, 1% | slope | 0.38 / 0.91 | 0.37 / 0.89 | 0.43 / 0.84 | 0.50 / 0.81 | 0.50 / 0.91 | 0.49 / 0.89 | 0.56 / 0.83 | 0.65 / 0.80 | 0.30 / 0.92 | 0.28 / 0.86 | 0.33 / 0.79 | 0.39 / 0.76 |
+| 8 years, large | older, 1% | levelled | 0.39 / 0.91 | 0.38 / 0.88 | 0.42 / 0.84 | 0.47 / 0.82 | 0.51 / 0.90 | 0.51 / 0.88 | 0.55 / 0.83 | 0.63 / 0.80 | 0.31 / 0.91 | 0.29 / 0.85 | 0.32 / 0.80 | 0.38 / 0.77 |
+| 8 years, large | separate, 1% | default | 0.74 / 0.86 | 0.56 / 0.84 | 0.47 / 0.87 | 0.68 / 0.82 | 1.03 / 0.84 | 0.79 / 0.81 | 0.62 / 0.88 | 0.82 / 0.83 | 0.50 / 0.80 | 0.40 / 0.76 | 0.32 / 0.81 | 0.38 / 0.79 |
+| 8 years, large | separate, 1% | slope | 0.48 / 0.90 | 0.44 / 0.86 | 0.40 / 0.87 | 0.42 / 0.89 | 0.68 / 0.88 | 0.60 / 0.84 | 0.56 / 0.87 | 0.61 / 0.87 | 0.40 / 0.86 | 0.36 / 0.79 | 0.31 / 0.80 | 0.33 / 0.84 |
+| 8 years, large | separate, 1% | levelled | 0.47 / 0.88 | 0.43 / 0.86 | 0.40 / 0.86 | 0.41 / 0.90 | 0.66 / 0.86 | 0.59 / 0.84 | 0.56 / 0.86 | 0.60 / 0.88 | 0.40 / 0.84 | 0.35 / 0.79 | 0.31 / 0.80 | 0.32 / 0.85 |
+| 8 years, large | young apart, 1% | default | 0.79 / 0.86 | 0.43 / 0.90 | 0.56 / 0.81 | 0.83 / 0.73 | 0.99 / 0.86 | 0.55 / 0.89 | 0.71 / 0.77 | 1.06 / 0.67 | 0.43 / 0.87 | 0.27 / 0.89 | 0.35 / 0.78 | 0.48 / 0.70 |
+| 8 years, large | young apart, 1% | slope | 0.47 / 0.93 | 0.37 / 0.91 | 0.42 / 0.86 | 0.50 / 0.85 | 0.64 / 0.92 | 0.49 / 0.88 | 0.57 / 0.82 | 0.68 / 0.82 | 0.36 / 0.93 | 0.27 / 0.89 | 0.32 / 0.81 | 0.39 / 0.80 |
+| 8 years, large | young apart, 1% | levelled | 0.64 / 0.88 | 0.39 / 0.90 | 0.47 / 0.84 | 0.61 / 0.82 | 0.83 / 0.87 | 0.50 / 0.88 | 0.60 / 0.81 | 0.77 / 0.79 | 0.41 / 0.88 | 0.28 / 0.88 | 0.33 / 0.80 | 0.42 / 0.78 |
+| 8 years, small | none | default | 1.10 / 0.90 | 0.71 / 0.82 | 0.66 / 0.83 | 0.85 / 0.91 | 1.29 / 0.92 | 0.87 / 0.81 | 0.88 / 0.81 | 1.12 / 0.87 | 1.06 / 0.87 | 0.69 / 0.76 | 0.62 / 0.76 | 0.78 / 0.87 |
+| 8 years, small | none | slope | 1.04 / 0.91 | 0.68 / 0.82 | 0.62 / 0.82 | 0.79 / 0.91 | 1.18 / 0.93 | 0.81 / 0.80 | 0.83 / 0.77 | 1.05 / 0.86 | 1.01 / 0.89 | 0.67 / 0.77 | 0.60 / 0.76 | 0.75 / 0.88 |
+| 8 years, small | none | levelled | 1.05 / 0.91 | 0.68 / 0.82 | 0.62 / 0.82 | 0.79 / 0.91 | 1.18 / 0.93 | 0.81 / 0.80 | 0.83 / 0.78 | 1.06 / 0.86 | 1.02 / 0.89 | 0.67 / 0.77 | 0.60 / 0.76 | 0.75 / 0.88 |
+| 8 years, small | equal, 1% | default | 1.17 / 0.91 | 0.79 / 0.86 | 0.73 / 0.83 | 0.99 / 0.88 | 1.22 / 0.92 | 0.92 / 0.87 | 0.90 / 0.80 | 1.35 / 0.83 | 1.10 / 0.88 | 0.75 / 0.80 | 0.67 / 0.78 | 0.86 / 0.85 |
+| 8 years, small | equal, 1% | slope | 1.09 / 0.92 | 0.77 / 0.86 | 0.69 / 0.83 | 0.85 / 0.89 | 1.17 / 0.93 | 0.92 / 0.86 | 0.86 / 0.79 | 1.20 / 0.83 | 1.06 / 0.91 | 0.74 / 0.80 | 0.65 / 0.78 | 0.80 / 0.86 |
+| 8 years, small | equal, 1% | levelled | 1.08 / 0.91 | 0.77 / 0.86 | 0.70 / 0.83 | 0.87 / 0.89 | 1.17 / 0.92 | 0.90 / 0.87 | 0.88 / 0.79 | 1.19 / 0.83 | 1.06 / 0.90 | 0.74 / 0.81 | 0.66 / 0.77 | 0.83 / 0.85 |
+| 8 years, small | older, 1% | default | 1.14 / 0.92 | 0.73 / 0.88 | 0.73 / 0.87 | 0.93 / 0.92 | 1.40 / 0.94 | 0.93 / 0.88 | 0.94 / 0.86 | 1.24 / 0.90 | 1.00 / 0.90 | 0.69 / 0.84 | 0.65 / 0.80 | 0.76 / 0.89 |
+| 8 years, small | older, 1% | slope | 1.07 / 0.92 | 0.71 / 0.87 | 0.70 / 0.86 | 0.85 / 0.92 | 1.28 / 0.94 | 0.87 / 0.87 | 0.91 / 0.85 | 1.13 / 0.89 | 0.97 / 0.90 | 0.68 / 0.84 | 0.63 / 0.81 | 0.73 / 0.89 |
+| 8 years, small | older, 1% | levelled | 1.12 / 0.92 | 0.73 / 0.87 | 0.72 / 0.86 | 0.90 / 0.93 | 1.37 / 0.94 | 0.91 / 0.88 | 0.93 / 0.85 | 1.20 / 0.90 | 1.00 / 0.90 | 0.69 / 0.84 | 0.65 / 0.80 | 0.74 / 0.90 |
+| 8 years, small | separate, 1% | default | 1.24 / 0.93 | 0.81 / 0.87 | 0.72 / 0.86 | 1.18 / 0.91 | 1.29 / 0.96 | 0.88 / 0.90 | 0.89 / 0.87 | 1.38 / 0.92 | 1.17 / 0.89 | 0.73 / 0.82 | 0.66 / 0.80 | 0.85 / 0.87 |
+| 8 years, small | separate, 1% | slope | 1.20 / 0.93 | 0.80 / 0.87 | 0.70 / 0.87 | 1.14 / 0.92 | 1.26 / 0.96 | 0.88 / 0.90 | 0.88 / 0.87 | 1.35 / 0.92 | 1.14 / 0.90 | 0.73 / 0.82 | 0.65 / 0.80 | 0.82 / 0.88 |
+| 8 years, small | separate, 1% | levelled | 1.21 / 0.93 | 0.80 / 0.87 | 0.71 / 0.87 | 1.14 / 0.91 | 1.25 / 0.95 | 0.86 / 0.90 | 0.88 / 0.87 | 1.32 / 0.92 | 1.15 / 0.89 | 0.73 / 0.82 | 0.65 / 0.80 | 0.82 / 0.88 |
+| 8 years, small | young apart, 1% | default | 1.26 / 0.90 | 0.81 / 0.86 | 0.73 / 0.84 | 1.00 / 0.90 | 1.23 / 0.94 | 0.90 / 0.89 | 0.90 / 0.80 | 1.12 / 0.87 | 1.17 / 0.86 | 0.74 / 0.81 | 0.65 / 0.79 | 0.81 / 0.86 |
+| 8 years, small | young apart, 1% | slope | 1.13 / 0.92 | 0.78 / 0.87 | 0.69 / 0.84 | 0.86 / 0.92 | 1.13 / 0.94 | 0.90 / 0.90 | 0.90 / 0.79 | 1.05 / 0.87 | 1.08 / 0.88 | 0.74 / 0.82 | 0.63 / 0.79 | 0.74 / 0.90 |
+| 8 years, small | young apart, 1% | levelled | 1.16 / 0.92 | 0.78 / 0.87 | 0.70 / 0.84 | 0.84 / 0.91 | 1.14 / 0.94 | 0.91 / 0.89 | 0.91 / 0.79 | 1.05 / 0.87 | 1.11 / 0.87 | 0.73 / 0.83 | 0.64 / 0.79 | 0.77 / 0.89 |
+| 6 years, large | none | default | 0.28 / 0.97 | 0.20 / 0.95 | 0.20 / 0.96 | 0.22 / 0.96 | 0.33 / 0.94 | 0.25 / 0.91 | 0.28 / 0.90 | 0.27 / 0.94 | 0.25 / 0.96 | 0.19 / 0.92 | 0.18 / 0.91 | 0.19 / 0.93 |
+| 6 years, large | none | slope | 0.25 / 0.98 | 0.19 / 0.95 | 0.18 / 0.96 | 0.20 / 0.97 | 0.29 / 0.96 | 0.24 / 0.92 | 0.26 / 0.90 | 0.25 / 0.95 | 0.23 / 0.97 | 0.18 / 0.93 | 0.17 / 0.91 | 0.18 / 0.93 |
+| 6 years, large | none | levelled | 0.26 / 0.97 | 0.19 / 0.95 | 0.18 / 0.96 | 0.20 / 0.97 | 0.30 / 0.96 | 0.24 / 0.92 | 0.26 / 0.90 | 0.25 / 0.94 | 0.24 / 0.97 | 0.18 / 0.93 | 0.17 / 0.91 | 0.18 / 0.93 |
+| 6 years, large | equal, 1% | default | 0.74 / 0.77 | 0.71 / 0.74 | 0.73 / 0.71 | 0.76 / 0.73 | 1.03 / 0.64 | 1.03 / 0.62 | 1.07 / 0.61 | 1.10 / 0.63 | 0.62 / 0.72 | 0.61 / 0.68 | 0.62 / 0.66 | 0.64 / 0.68 |
+| 6 years, large | equal, 1% | slope | 0.73 / 0.77 | 0.71 / 0.74 | 0.73 / 0.71 | 0.75 / 0.73 | 1.03 / 0.64 | 1.03 / 0.62 | 1.05 / 0.61 | 1.09 / 0.63 | 0.62 / 0.72 | 0.61 / 0.68 | 0.62 / 0.65 | 0.63 / 0.68 |
+| 6 years, large | equal, 1% | levelled | 0.74 / 0.77 | 0.72 / 0.74 | 0.73 / 0.71 | 0.75 / 0.73 | 1.04 / 0.64 | 1.04 / 0.63 | 1.06 / 0.61 | 1.09 / 0.63 | 0.63 / 0.71 | 0.61 / 0.68 | 0.62 / 0.66 | 0.63 / 0.68 |
+| 6 years, large | older, 1% | default | 0.58 / 0.91 | 0.51 / 0.84 | 0.73 / 0.73 | 1.03 / 0.66 | 0.72 / 0.86 | 0.69 / 0.78 | 1.03 / 0.62 | 1.39 / 0.56 | 0.47 / 0.86 | 0.43 / 0.78 | 0.61 / 0.67 | 0.81 / 0.56 |
+| 6 years, large | older, 1% | slope | 0.53 / 0.90 | 0.51 / 0.83 | 0.68 / 0.73 | 0.87 / 0.70 | 0.71 / 0.81 | 0.75 / 0.71 | 0.97 / 0.62 | 1.22 / 0.61 | 0.45 / 0.86 | 0.46 / 0.77 | 0.59 / 0.68 | 0.74 / 0.61 |
+| 6 years, large | older, 1% | levelled | 0.55 / 0.87 | 0.54 / 0.81 | 0.68 / 0.72 | 0.85 / 0.70 | 0.73 / 0.75 | 0.78 / 0.68 | 1.01 / 0.62 | 1.24 / 0.61 | 0.46 / 0.83 | 0.47 / 0.75 | 0.59 / 0.67 | 0.72 / 0.63 |
+| 6 years, large | separate, 1% | default | 1.04 / 0.79 | 0.76 / 0.76 | 0.61 / 0.80 | 1.05 / 0.69 | 1.03 / 0.83 | 0.69 / 0.79 | 0.67 / 0.79 | 1.14 / 0.71 | 0.89 / 0.69 | 0.64 / 0.67 | 0.46 / 0.72 | 0.65 / 0.69 |
+| 6 years, large | separate, 1% | slope | 0.71 / 0.87 | 0.57 / 0.82 | 0.50 / 0.83 | 0.68 / 0.82 | 0.77 / 0.88 | 0.57 / 0.85 | 0.60 / 0.78 | 0.94 / 0.73 | 0.67 / 0.78 | 0.54 / 0.73 | 0.45 / 0.73 | 0.56 / 0.75 |
+| 6 years, large | separate, 1% | levelled | 0.66 / 0.84 | 0.53 / 0.82 | 0.48 / 0.82 | 0.58 / 0.83 | 0.77 / 0.83 | 0.59 / 0.81 | 0.57 / 0.77 | 0.74 / 0.79 | 0.62 / 0.75 | 0.50 / 0.73 | 0.44 / 0.73 | 0.52 / 0.76 |
+| 6 years, large | young apart, 1% | default | 1.17 / 0.76 | 0.62 / 0.84 | 0.86 / 0.68 | 1.27 / 0.63 | 1.24 / 0.79 | 0.69 / 0.82 | 1.07 / 0.60 | 1.55 / 0.56 | 0.88 / 0.71 | 0.47 / 0.78 | 0.64 / 0.60 | 0.89 / 0.57 |
+| 6 years, large | young apart, 1% | slope | 0.80 / 0.86 | 0.53 / 0.86 | 0.70 / 0.73 | 0.92 / 0.72 | 0.99 / 0.82 | 0.70 / 0.80 | 0.95 / 0.61 | 1.25 / 0.60 | 0.72 / 0.79 | 0.46 / 0.79 | 0.58 / 0.63 | 0.76 / 0.63 |
+| 6 years, large | young apart, 1% | levelled | 0.99 / 0.81 | 0.55 / 0.86 | 0.77 / 0.72 | 1.07 / 0.71 | 1.14 / 0.78 | 0.69 / 0.82 | 1.01 / 0.63 | 1.40 / 0.61 | 0.83 / 0.73 | 0.47 / 0.80 | 0.60 / 0.64 | 0.82 / 0.64 |
+| 30 years, large | none | default | 0.08 / 0.94 | 0.07 / 0.92 | 0.06 / 0.94 | 0.07 / 0.93 | 0.13 / 0.97 | 0.10 / 0.95 | 0.09 / 0.97 | 0.11 / 0.96 | 0.05 / 0.98 | 0.04 / 0.96 | 0.03 / 0.97 | 0.04 / 0.95 |
+| 30 years, large | none | slope | 0.07 / 0.94 | 0.06 / 0.92 | 0.06 / 0.94 | 0.06 / 0.93 | 0.09 / 0.98 | 0.09 / 0.95 | 0.09 / 0.97 | 0.09 / 0.96 | 0.05 / 0.99 | 0.04 / 0.96 | 0.03 / 0.98 | 0.04 / 0.96 |
+| 30 years, large | none | levelled | 0.07 / 0.94 | 0.06 / 0.92 | 0.06 / 0.94 | 0.06 / 0.93 | 0.09 / 0.97 | 0.09 / 0.95 | 0.09 / 0.97 | 0.09 / 0.96 | 0.05 / 0.99 | 0.04 / 0.96 | 0.03 / 0.98 | 0.04 / 0.96 |
+| 30 years, large | equal, 1% | default | 0.15 / 0.93 | 0.15 / 0.91 | 0.15 / 0.90 | 0.15 / 0.92 | 0.26 / 0.92 | 0.25 / 0.91 | 0.25 / 0.89 | 0.26 / 0.91 | 0.09 / 0.95 | 0.08 / 0.92 | 0.08 / 0.93 | 0.08 / 0.95 |
+| 30 years, large | equal, 1% | slope | 0.15 / 0.93 | 0.15 / 0.92 | 0.15 / 0.91 | 0.14 / 0.93 | 0.25 / 0.94 | 0.24 / 0.93 | 0.25 / 0.92 | 0.25 / 0.93 | 0.09 / 0.94 | 0.08 / 0.92 | 0.08 / 0.93 | 0.08 / 0.96 |
+| 30 years, large | equal, 1% | levelled | 0.15 / 0.93 | 0.15 / 0.92 | 0.15 / 0.91 | 0.14 / 0.93 | 0.25 / 0.94 | 0.25 / 0.93 | 0.25 / 0.92 | 0.25 / 0.93 | 0.09 / 0.94 | 0.08 / 0.92 | 0.08 / 0.93 | 0.08 / 0.96 |
+| 30 years, large | older, 1% | default | 0.14 / 0.93 | 0.14 / 0.92 | 0.14 / 0.90 | 0.14 / 0.90 | 0.25 / 0.90 | 0.25 / 0.89 | 0.25 / 0.88 | 0.25 / 0.88 | 0.08 / 0.96 | 0.07 / 0.96 | 0.07 / 0.93 | 0.08 / 0.91 |
+| 30 years, large | older, 1% | slope | 0.14 / 0.93 | 0.14 / 0.93 | 0.14 / 0.91 | 0.14 / 0.91 | 0.24 / 0.92 | 0.24 / 0.92 | 0.24 / 0.91 | 0.24 / 0.90 | 0.08 / 0.96 | 0.07 / 0.96 | 0.07 / 0.93 | 0.08 / 0.93 |
+| 30 years, large | older, 1% | levelled | 0.14 / 0.93 | 0.14 / 0.93 | 0.14 / 0.91 | 0.14 / 0.91 | 0.24 / 0.92 | 0.24 / 0.92 | 0.24 / 0.91 | 0.24 / 0.91 | 0.08 / 0.95 | 0.07 / 0.96 | 0.07 / 0.93 | 0.08 / 0.93 |
+| 30 years, large | separate, 1% | default | 0.15 / 0.90 | 0.13 / 0.89 | 0.11 / 0.94 | 0.12 / 0.94 | 0.20 / 0.94 | 0.17 / 0.93 | 0.16 / 0.97 | 0.17 / 0.97 | 0.10 / 0.90 | 0.08 / 0.90 | 0.07 / 0.95 | 0.07 / 0.92 |
+| 30 years, large | separate, 1% | slope | 0.13 / 0.94 | 0.12 / 0.90 | 0.11 / 0.94 | 0.12 / 0.94 | 0.17 / 0.96 | 0.16 / 0.94 | 0.15 / 0.97 | 0.16 / 0.97 | 0.08 / 0.94 | 0.07 / 0.92 | 0.07 / 0.95 | 0.07 / 0.93 |
+| 30 years, large | separate, 1% | levelled | 0.13 / 0.93 | 0.12 / 0.90 | 0.11 / 0.94 | 0.12 / 0.94 | 0.17 / 0.95 | 0.16 / 0.95 | 0.15 / 0.97 | 0.16 / 0.97 | 0.08 / 0.93 | 0.07 / 0.92 | 0.06 / 0.96 | 0.07 / 0.94 |
+| 30 years, large | young apart, 1% | default | 0.13 / 0.94 | 0.12 / 0.93 | 0.13 / 0.90 | 0.15 / 0.89 | 0.17 / 1.00 | 0.15 / 0.98 | 0.19 / 0.95 | 0.24 / 0.95 | 0.08 / 0.98 | 0.07 / 0.94 | 0.07 / 0.90 | 0.09 / 0.88 |
+| 30 years, large | young apart, 1% | slope | 0.13 / 0.94 | 0.12 / 0.92 | 0.12 / 0.90 | 0.13 / 0.92 | 0.18 / 0.97 | 0.17 / 0.96 | 0.18 / 0.95 | 0.18 / 0.96 | 0.08 / 0.97 | 0.07 / 0.94 | 0.07 / 0.91 | 0.07 / 0.92 |
+| 30 years, large | young apart, 1% | levelled | 0.13 / 0.94 | 0.12 / 0.93 | 0.13 / 0.90 | 0.14 / 0.91 | 0.18 / 0.99 | 0.17 / 0.98 | 0.19 / 0.95 | 0.21 / 0.96 | 0.08 / 0.95 | 0.07 / 0.94 | 0.07 / 0.90 | 0.08 / 0.90 |
+
+Median seconds a fit, with its scoring. The default's include the Poisson fit that
+decides the family, which the other two take over:
+
+- 8 years, large: default 1.7, slope 1.4, levelled 1.4
+- 8 years, small: default 2.0, slope 1.5, levelled 1.5
+- 6 years, large: default 1.3, slope 1.0, levelled 1.0
+- 30 years, large: default 4.0, slope 4.2, levelled 4.2
+
+Rule 1, slope: met. Error 0.70 times the default's, coverage +7.0 points on average and +1.9 at worst.
+
+Rule 2, slope: broken.
+- 6 years, large: older, 1%, last year at 50-69: covered 0.71 against 0.78
+
+Rule 3: slope is not recommended.
+
+Rule 1, levelled: met. Error 0.72 times the default's, coverage +6.7 points on average and +2.4 at worst.
+
+Rule 2, levelled: broken.
+- 8 years, large: older, 1%, last year at 50-69: error 0.51 against 0.44; older, 1%, window at 50-69: error 0.29 against 0.26
+- 6 years, large: older, 1%, last year at 40-49: covered 0.75 against 0.86; older, 1%, window at 40-49: covered 0.83 against 0.86; older, 1%, single years at 50-69: covered 0.81 against 0.84; older, 1%, last year at 50-69: covered 0.68 against 0.78
+
+Rule 3: levelled is not recommended.
+
+Rule 4: error over rule 1's cells, against the default: slope 0.70, levelled 0.72. Choice: neither.
+
+**Reading of the second test.**
+- *Rule 1 is met.* On 8 years with many deaths, where years differ by age, slope's error at 80 to 90 is 30% lower than the default's, and its band covers 7 points more. It also helps ages 40 to 49, most where they have years of their own: 0.64 points off in the last year instead of 0.99.
+- *Rule 2 is broken by one cell of 240, so by the rules slope is not recommended.* On 6 years, when older ages are hit harder, the band for the last year at 50 to 69 covers 71% instead of 78%. The same cell on 8 years goes from 92% to 89%. So it is small, but likely real: a straight line fits a curved pattern least well there.
+- *No loss without differences by age.* Where years are equal at all ages, or do not exist, no cell breaks a limit in any series. On 30 years none does either.
+- *Levelled is worse than slope,* with six cells broken, two of them on 8 years.
+- *Slope is not a full cure.* On 8 years its band at 80 to 90 still covers only 80% to 89% where years differ by age, not 95%.
+
+**Recommendation.** The rules, as set, say keep the default. They let any one cell decide, and the maintainer may weigh it differently: the gain at the oldest ages, from which rates for short series are read, is large, and the one loss is small. That is their decision. If slope becomes the default, it goes in its own pull request, amends ADR-275 to ADR-278, and the diligence reports are run again.
+
+**Limits.** Ages 40 to 90 and counts only. The patterns by age are made up, and the one for older ages was chosen to look like HMD's. Effects that last over several years, or follow a cohort, are not tested, nor is an effect of duration. The extra variation is independent from cell to cell. Only the real data can say which pattern holds.
