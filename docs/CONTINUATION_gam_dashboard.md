@@ -125,7 +125,7 @@ The maintainer gave the written go for R2-a to R2-f ("Yes", quoted with its ques
 | R2-c | C3 `experience fit` | merged 2026-12-29 (PR #295, ADR-274 ACCEPTED) |
 | R2-d | C1 and C5 | merged 2026-12-30 (PR #296, ADR-275 and its amendment 1 ACCEPTED) |
 | R2-e | C2, C4; C11 and C12 go | merged 2026-12-30 (PR #297, ADR-276 ACCEPTED) |
-| R2-f | C6 | implemented (ADR-277 ACCEPTED), awaiting merge (PR #298). ADR-278, in the same PR: `fit_improvement` gets a random effect for the year; the maintainer re-runs the reports with it |
+| R2-f | C6 | merged 2026-12-30 (PR #298, ADR-277 and ADR-278 ACCEPTED: `fit_improvement` gets a random effect for the year). ADR-279 (PROPOSED) tested one that varies by age and keeps the default |
 
 **R2-b, result (ADR-273).** `fit_improvement` in `analytics/experience_hgam.py` returns an `MISurface`; R2-d is its first caller. On 160 made-up draws with bounds fixed beforehand it is 3.1 to 6.8 times more accurate than `TensorMIModel`. The dashboard's sizes (8 / 5 / `ti` 5, 5) miss the coverage bound in 3 of 8 cases, and 20 / 7 / (12, 7) in none.
 
