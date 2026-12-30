@@ -240,7 +240,8 @@ def measure(case: Case) -> dict[str, tuple[Scores, float] | None]:
     out: dict[str, tuple[Scores, float] | None] = dict.fromkeys((DEFAULT, SLOPE, CURVE))
     try:
         clock = time.perf_counter()
-        default = fit_improvement(cells)
+        # Since ADR-279 *slope* is what the product fits without this argument.
+        default = fit_improvement(cells, year_effect_by_age=False)
         out[DEFAULT] = (score(default, true, first, last), time.perf_counter() - clock)
     except PolarisComputationError:
         return out

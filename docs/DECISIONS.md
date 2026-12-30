@@ -26160,7 +26160,7 @@ R2-a moves C7-C10 to `analytics/experience_contract.py`: the cell columns and me
 
 ## ADR-275: Slice R2-d, `polaris experience improvement` and the recovery deck fit with `hgam` (ACCEPTED)
 
-**Status:** ACCEPTED 2026-12-29 (proposed the same day). Asked in the working conversation whether they accept this ADR and the changed recovery-deck test in PR #296 (the new truth and the three expected values in `test_agevarying_target_shape`, at the same tolerance), the maintainer answered "Accept both". That was before amendment 1 below, which they accepted separately the same day. No priced result changes: pricing reads a stored scale by version id and never fits (ADR-272, finding 1). A new number reaches pricing only when someone fits, saves and selects a new version. ADR-278 later gave the default fit a random effect for each year.
+**Status:** ACCEPTED 2026-12-29 (proposed the same day). Asked in the working conversation whether they accept this ADR and the changed recovery-deck test in PR #296 (the new truth and the three expected values in `test_agevarying_target_shape`, at the same tolerance), the maintainer answered "Accept both". That was before amendment 1 below, which they accepted separately the same day. No priced result changes: pricing reads a stored scale by version id and never fits (ADR-272, finding 1). A new number reaches pricing only when someone fits, saves and selects a new version. ADR-278 later gave the default fit a random effect for each year, and ADR-279 let it change with age.
 
 **Decision.**
 1. `polaris experience improvement` fits with `fit_improvement` (`analytics/experience_hgam.py`), at the sizes the maintainer chose in ADR-273. The surface, the emitted CUSTOM scale and the files keep their format. The summary's "Backend" row names the model that ran: `hgam`, `legacy` or `bayesian`.
@@ -26292,7 +26292,7 @@ The default misses 6 of its bounds:
 
 ## ADR-276: Slice R2-e, projections start from the `hgam` fit, and the dashboard's legacy section goes (ACCEPTED)
 
-**Status:** ACCEPTED 2026-12-30 UTC (proposed 2026-12-29). Asked in the working conversation whether they accept this ADR and the test changes in PR #297 (six deleted, one replaced, four changed, each named in the pull request), the maintainer answered "Accept both". No priced result changes (ADR-272, finding 1). ADR-278 later added a random effect for each year to the fit behind a projection. The last observed year stays the start.
+**Status:** ACCEPTED 2026-12-30 UTC (proposed 2026-12-29). Asked in the working conversation whether they accept this ADR and the test changes in PR #297 (six deleted, one replaced, four changed, each named in the pull request), the maintainer answered "Accept both". No priced result changes (ADR-272, finding 1). ADR-278 later added a random effect for each year to the fit behind a projection, and ADR-279 let it change with age. The last observed year stays the start.
 
 **Pre-registration of the starting rate (committed before the first run; `scripts/gam_projection_anchor.py`).** A projection starts from the fitted improvement of the last observed year, and reads nothing else from the model. That step is at the edge of the data, where a spline is weakest, and ADR-273 averaged it with 14 others. So it is measured alone, for `fit_improvement` as shipped and for the `BayesianTensorMIModel` it replaces.
 - *Data:* the 8 cases of ADR-273, 20 Poisson draws each, seeds not used there.
@@ -26392,7 +26392,7 @@ The older model's error grows to 5 to 20 percentage points and its band holds th
 
 ## ADR-277: Slice R2-f, the diligence harness fits with `hgam` (ACCEPTED)
 
-**Status:** ACCEPTED 2026-12-30 UTC (proposed 2026-12-29). Asked in the working conversation whether they accept this ADR and the replaced test in PR #298 (`test_the_projection_is_the_older_models_formula`, which becomes the two tests below), the maintainer answered "Accept both". No priced result changes (ADR-272, finding 1): the harness writes reports, and pricing reads none of them. ADR-278, in the same pull request, gave the fit a random effect for each year.
+**Status:** ACCEPTED 2026-12-30 UTC (proposed 2026-12-29). Asked in the working conversation whether they accept this ADR and the replaced test in PR #298 (`test_the_projection_is_the_older_models_formula`, which becomes the two tests below), the maintainer answered "Accept both". No priced result changes (ADR-272, finding 1): the harness writes reports, and pricing reads none of them. ADR-278, in the same pull request, gave the fit a random effect for each year, and ADR-279 later let it change with age.
 
 **Decision.**
 1. `run_diligence` and `scripts/experience_diligence.py` fit with `fit_improvement` by default. `model="legacy"` (`--model legacy`) keeps `TensorMIModel`, with its five committed command lines, until R3.
@@ -26416,7 +26416,7 @@ The older model's error grows to 5 to 20 percentage points and its band holds th
 
 ## ADR-278: Good and bad years are taken for a trend; a random effect for the year in `fit_improvement` (ACCEPTED)
 
-**Status:** ACCEPTED 2026-12-30 UTC (proposed the same day). Asked in the working conversation "Should I make the random year effect part of hgam's default, in pull request 298?", with the results below, the maintainer answered "Make it the default". It amends ADR-275 (the default of `experience improvement`), ADR-276 (the rate a projection starts from) and ADR-277 (the diligence harness). No priced result changes by itself: pricing reads a stored scale.
+**Status:** ACCEPTED 2026-12-30 UTC (proposed the same day). Asked in the working conversation "Should I make the random year effect part of hgam's default, in pull request 298?", with the results below, the maintainer answered "Make it the default". It amends ADR-275 (the default of `experience improvement`), ADR-276 (the rate a projection starts from) and ADR-277 (the diligence harness). No priced result changes by itself: pricing reads a stored scale. ADR-279 later let a year's effect change in a straight line with age.
 
 **Why it was tested.** The maintainer had the diligence harness run with `hgam` on their own machine (PR #298, `9da602f`; no report committed). On both HMD populations the year smooth used 5.7 and 6.0 of its 6 degrees of freedom, and 13 of 14 with a larger limit, so it follows single years. In a bad year deaths rise at every age at once. The model has no term for that, so it can only read it as a change in trend.
 
@@ -26508,9 +26508,11 @@ The older model's error grows to 5 to 20 percentage points and its band holds th
 
 ---
 
-## ADR-279: A year effect that varies by age, tested twice; no default is changed (PROPOSED)
+## ADR-279: A year effect that varies by age, tested twice; `fit_improvement` gets one that changes in a straight line with age (ACCEPTED)
 
-**Status:** PROPOSED 2026-12-30 UTC. The maintainer asked for both tests ("Yes, test it", "Run the test"). Nothing is changed.
+**Status:** ACCEPTED 2026-12-30 UTC (proposed the same day). The maintainer asked for both tests ("Yes, test it", "Run the test"). Asked in the working conversation "Should I make the age-varying year effect hgam's default?", and told that the rules set before the test said to keep the old one by a single limit of 240, they answered "Make it the default". It amends ADR-275, ADR-276, ADR-277 and ADR-278, whose year effect was the same at all ages. No priced result changes by itself: pricing reads a stored scale.
+
+Below, *default* is the default at the time of the tests, ADR-278's.
 
 **Why it was tested.** ADR-278 gives each calendar year one effect on the deaths of all ages. On HMD that looks wrong: in a rough regression on the maintainer's machine (not repeated here, no report committed), a year's effect below age 70 was 0.4 to 0.7 of the fitted one, and at 80 to 89 it was 1.2 to 1.4. So the bands at older ages might be too narrow.
 
@@ -26618,7 +26620,7 @@ Rule 4: average error at 80-90 over older and separate effects, single and last 
 - *It does help the short series.* On 8 years with many deaths and 1%, it takes the last year's error at 80 to 90 from 0.73 to 0.53 points and its coverage from 87% to 91%. Where years are equal at all ages, or do not exist, it costs nothing in error or coverage. On time, the seconds above flatter slope and curve: they leave out the first Poisson fit, which decides the family. With it, slope took 8 to 10 seconds on 30 years in the pilot, against 4 to 7 for the default, and the same 2 on 8 years.
 - *Rule 3: curve is not recommended.* It is the most accurate where older ages are hit harder. But where years are equal at all ages, on 8 years, its error is up to twice the default's and its band covers 66% to 81% of single and last years.
 
-**After the first test.** Keep the default. The rules were set for the 30-year series, so what slope does for 8 years is a finding to follow up and not a reason to change. `scripts/check_year_effect_by_age.py` measures on the maintainer's machine whether years hit older ages harder in ILEC and HMD. The maintainer has run it on ILEC. What it found is not recorded here, because publishing ILEC findings is their decision (`DATA_LICENSING.md`). They then asked for the second test ("Run the test").
+**After the first test.** The recommendation was to keep the default. The rules were set for the 30-year series, so what slope does for 8 years is a finding to follow up and not a reason to change. `scripts/check_year_effect_by_age.py` measures on the maintainer's machine whether years hit older ages harder in ILEC and HMD. The maintainer has run it on ILEC. What it found is not recorded here, because publishing ILEC findings is their decision (`DATA_LICENSING.md`). They then asked for the second test ("Run the test").
 
 **Second test: short series** (`scripts/gam_year_effect_short_series.py`; settings, seeds, bounds and rules committed at `50be96c`, one run). That commit's docstring was reworded, before it was pushed, while the run was going; no setting changed. It compares the default, slope, and *levelled*, which is slope kept level below age 60. A fourth pattern gives the ages below 55 good and bad years of their own.
 
@@ -26721,6 +26723,20 @@ Rule 4: error over rule 1's cells, against the default: slope 0.70, levelled 0.7
 - *Levelled is worse than slope,* with six cells broken, two of them on 8 years.
 - *Slope is not a full cure.* On 8 years its band at 80 to 90 still covers only 80% to 89% where years differ by age, not 95%.
 
-**Recommendation.** The rules, as set, say keep the default. They let any one cell decide, and the maintainer may weigh it differently: the gain at the oldest ages, from which rates for short series are read, is large, and the one loss is small. That is their decision. If slope becomes the default, it goes in its own pull request, amends ADR-275 to ADR-278, and the diligence reports are run again.
+**Recommendation.** The rules, as set, say keep the default. They let any one cell decide, and the maintainer may weigh it differently: the gain at the oldest ages, from which rates for short series are read, is large, and the one loss is small. That is their decision.
+
+**Decision.** The maintainer chose slope, against the letter of the rules and with the one broken limit in front of them.
+1. `fit_improvement` adds `s(year_effect, bs="re", by=age_slope)` to ADR-278's term. `age_slope` is age less the average age at death, in tens of years. So `experience improvement`, its projections, the recovery deck and the diligence harness have it.
+2. It is there whenever both the year effect (three years or more) and the age by calendar-year interaction are. `year_effect_by_age=False` leaves it out, which gives ADR-278's fit.
+3. The surface and the projections are still the underlying improvement: neither term is in them. `ImprovementFit.year_effects(age)` gives a year's effect at an age, by default at the average age at death. The harness also prints its usual size at each reference age.
+
+**Checks on the new default** (made-up data, not pre-registered).
+- *Same model as tested:* the shipped fit and the study's slope give the same rates and bands, to the last digit, on one draw of each of the four series.
+- *Earlier studies, run again.* ADR-273's setting D still misses no bound, and the recovery deck's largest error is the same. ADR-276's starting rates miss none without extra variation and at 5 times, and the same one at 20 times (coverage 83%). ADR-275's test of extra variation misses the same one bound for improvement (coverage 80%).
+- *On 3, 4 and 5 years* (25 draws a case; no effects, older ages hit harder, or young ages apart) no fit failed. In the 17 cases run, slope's error was never larger, and its coverage was within one point of the old default's or better.
+- *Time:* the same on 16,000 cells with 8 years, up to about 1.5 times as long on small grids.
+- *A plain Poisson fit on noisy counts* (`overdispersion=False`) takes part of the noise for year effects, more so with two of them, so its bands can be wider than with an estimated scale. The default estimates the scale, and there the new term leaves the bands almost as they were.
+
+**Next.** The diligence reports are to be run again on the maintainer's machine before the merge, since the fit has changed.
 
 **Limits.** Ages 40 to 90 and counts only. The patterns by age are made up, and the one for older ages was chosen to look like HMD's. Effects that last over several years, or follow a cohort, are not tested, nor is an effect of duration. The extra variation is independent from cell to cell. Only the real data can say which pattern holds.

@@ -185,7 +185,7 @@ def measure(case: Case) -> dict[str, dict[str, tuple[float, float, float]] | Non
     for name in (SHIPPED, CANDIDATE):
         try:
             # The run added the term to the shipped fit itself, as the product did not have it yet.
-            fit = fit_improvement(cells, year_effect=name == CANDIDATE)
+            fit = fit_improvement(cells, year_effect=name == CANDIDATE, year_effect_by_age=False)
         except PolarisComputationError:
             out[name] = None
             continue

@@ -15,6 +15,9 @@ import polaris_re.gam.hgam_adapter as adapter
 from polaris_re.analytics.experience_contract import MISurface, project_to_long_term
 from polaris_re.analytics.experience_gam import BayesianTensorMIModel, ExperienceGAM
 from polaris_re.analytics.experience_hgam import (
+    YEAR_EFFECT,
+    YEAR_EFFECT_SLOPE,
+    ImprovementFit,
     SplineSizes,
     fit_effects,
     fit_improvement,
@@ -134,8 +137,11 @@ def test_overdispersion_widens_the_band() -> None:
     cells = _cells().with_columns(
         death_count=pl.col("death_count") * pl.Series(rng.gamma(4.0, 0.25, AGES.size * YEARS.size))
     )
-    poisson = fit_improvement(cells, sizes=SMALL, overdispersion=False)
-    scaled = fit_improvement(cells, sizes=SMALL, overdispersion=True)
+    # Without the year effect, which a plain Poisson fit uses to explain part of this noise.
+    poisson, scaled = (
+        fit_improvement(cells, sizes=SMALL, year_effect=False, overdispersion=on)
+        for on in (False, True)
+    )
     assert not poisson.overdispersion_applied and scaled.overdispersion_applied
     assert scaled.dispersion > 5.0
     narrow, wide = (fit.improvement_surface() for fit in (poisson, scaled))
@@ -302,7 +308,7 @@ def test_the_module_imports_without_hgam() -> None:
     subprocess.run([sys.executable, "-c", code], check=True)
 
 
-# --- good and bad years (ADR-278) ---------------------------------------------------------------
+# --- good and bad years (ADR-278, ADR-279) ------------------------------------------------------
 
 
 def _cells_with_good_and_bad_years() -> tuple[pl.DataFrame, np.ndarray]:
@@ -337,6 +343,54 @@ def test_a_bad_year_is_not_read_as_a_change_in_the_trend() -> None:
     assert np.corrcoef(effects, shift - straight)[0, 1] > 0.95
 
 
+def test_a_year_that_is_worse_at_older_ages_is_not_read_as_trend_there() -> None:
+    """Each year's effect is 0 at age 45 and grows from there in a straight line."""
+    years = np.arange(2000, 2020)
+    shift = 0.01 * np.random.default_rng(3).standard_normal(years.size)
+    by_age = np.outer((AGES - 45.0) / 10.0, shift)
+    cells = _cells(years=years).with_columns(
+        death_count=pl.col("death_count") * 20.0 * pl.Series(np.exp(by_age.ravel())),
+        central_exposure=pl.col("central_exposure") * 20.0,
+    )
+    target = 1.0 - np.exp(-_step(AGES.astype(np.float64)))[:, None]
+
+    def error(fitted: ImprovementFit) -> float:
+        return float(np.sqrt(np.mean((fitted.improvement_surface().mi_grid - target) ** 2)))
+
+    default, same = fit_improvement(cells), fit_improvement(cells, year_effect_by_age=False)
+    assert error(default) < 0.002 and error(same) > 1.5 * error(default)
+
+    # The effect at each age is the one that was put in, but for a straight line in time.
+    time = np.arange(shift.size, dtype=np.float64)
+    away = shift - np.polyval(np.polyfit(time, shift, 1), time)
+    for age, size in ((45, 0.0), (55, 1.0), (65, 2.0)):
+        effects = np.array(list(default.year_effects(age).values()))
+        assert np.sqrt(np.mean((effects - size * away) ** 2)) < 0.002
+    # With no age given, it is the effect at the average age at death.
+    assert default.year_effect_centre is not None
+    average = np.average(cells["attained_age"], weights=cells["death_count"])
+    assert default.year_effect_centre == pytest.approx(average)
+    assert default.year_effects() == default.year_effects(default.year_effect_centre)
+    # One effect for all ages has no age to be given at.
+    assert same.year_effect_centre is None and same.year_effects(45) == same.year_effects(65)
+
+
+def test_the_year_effect_drops_out_of_the_improvement_at_every_age() -> None:
+    """Moving a year's whole effect, at every age, leaves the improvement as it was."""
+    fitted = fit_improvement(_cells_with_good_and_bad_years()[0])
+    before = fitted.improvement_surface().mi_grid
+    for label in (YEAR_EFFECT, YEAR_EFFECT_SLOPE):
+        block = next(b for b in fitted.fit.design["term_blocks"] if b["label"] == label)
+        fitted.fit.coef_full[block["start"] : block["end"]] += 0.5
+    np.testing.assert_allclose(fitted.improvement_surface().mi_grid, before, atol=1e-12)
+
+
+def test_one_trend_for_all_ages_has_one_year_effect_for_all_ages() -> None:
+    fitted = fit_improvement(_cells(), age_varying=False)
+    assert fitted.year_effect and fitted.year_effect_centre is None
+    assert "age_slope" not in fitted.formula
+
+
 def test_a_limit_below_3_is_refused_and_not_read_as_no_limit() -> None:
     assert SplineSizes.limited() == SplineSizes()
     assert SplineSizes.limited(age=3, year=3, duration=3) == SplineSizes(3, 3, (3, 3), 3)
@@ -345,12 +399,19 @@ def test_a_limit_below_3_is_refused_and_not_read_as_no_limit() -> None:
             SplineSizes.limited(**{limit: 0})
 
 
+def test_cells_without_deaths_are_refused() -> None:
+    with pytest.raises(PolarisValidationError, match="no deaths"):
+        fit_improvement(_cells().with_columns(death_count=pl.lit(0.0)))
+
+
 def test_two_years_are_fitted_without_a_year_effect() -> None:
     """A line through two years leaves nothing to tell a bad year by."""
     two = fit_improvement(_cells(years=np.array([2010, 2011])))
     three = fit_improvement(_cells(years=np.arange(2010, 2013)))
     assert not two.year_effect and two.year_effects() == {} and "year_effect" not in two.formula
+    assert two.year_effect_centre is None and "age_slope" not in two.formula
     assert three.year_effect and len(three.year_effects()) == 3
+    assert three.year_effect_centre is not None
 
 
 # --- the forward projection (ADR-276) -----------------------------------------------------------
