@@ -14,7 +14,6 @@ and rules below were committed before the first run. A miss is a result.
 """
 
 import argparse
-import dataclasses
 import itertools
 import multiprocessing
 import os
@@ -27,7 +26,7 @@ import numpy as np
 import polars as pl
 
 from polaris_re.analytics.experience_diligence import default_windows
-from polaris_re.analytics.experience_hgam import ImprovementFit, _fit, fit_improvement
+from polaris_re.analytics.experience_hgam import ImprovementFit, fit_improvement
 from polaris_re.core.exceptions import PolarisComputationError
 from polaris_re.core.verification import (
     ComparedQuantity,
@@ -157,19 +156,6 @@ def draw(series: str, effect: str, truth: str, seed: int) -> pl.DataFrame:
     )
 
 
-def with_year_effect(shipped: ImprovementFit) -> ImprovementFit:
-    """The same model with a random effect for the year. It is the same in both years of a
-    contrast, so it drops out of the improvement."""
-    frame = shipped.frame.with_columns(
-        year_effect=pl.col("calendar_year").cast(pl.Int64).cast(pl.String)
-    )
-    formula = shipped.formula.replace(" + offset(", ' + s(year_effect, bs="re") + offset(')
-    fit, scaled = _fit(formula, frame, "count", None)
-    return dataclasses.replace(
-        shipped, fit=fit, frame=frame, formula=formula, overdispersion_applied=scaled
-    )
-
-
 def _window(fit: ImprovementFit, start: int, end: int) -> tuple[np.ndarray, np.ndarray]:
     """Annual log change over a window and its standard error, by age."""
     s = fit.improvement_between(start, end, AGES)
@@ -196,13 +182,10 @@ def measure(case: Case) -> dict[str, dict[str, tuple[float, float, float]] | Non
     assert windows is not None
     cells = draw(*case)
     out: dict[str, dict[str, tuple[float, float, float]] | None] = {}
-    try:
-        shipped = fit_improvement(cells, year_effect=False)
-    except PolarisComputationError:
-        return {SHIPPED: None, CANDIDATE: None}
     for name in (SHIPPED, CANDIDATE):
         try:
-            fit = shipped if name == SHIPPED else with_year_effect(shipped)
+            # The run added the term to the shipped fit itself, as the product did not have it yet.
+            fit = fit_improvement(cells, year_effect=name == CANDIDATE)
         except PolarisComputationError:
             out[name] = None
             continue

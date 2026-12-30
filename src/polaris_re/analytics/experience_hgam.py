@@ -83,8 +83,19 @@ class SplineSizes:
         cls, *, age: int | None = None, year: int | None = None, duration: int | None = None
     ) -> "SplineSizes":
         """The defaults with some limits replaced. A smaller age or year limit also holds for that
-        margin of the interaction, or it would not limit the surface."""
+        margin of the interaction, or it would not limit the surface.
+
+        Raises:
+            PolarisValidationError: a limit is below 3, the least that a spline can use.
+        """
+        given = {"age": age, "year": year, "duration": duration}
+        small = [name for name, k in given.items() if k is not None and k < _MIN_CR_K]
+        if small:
+            raise PolarisValidationError(
+                f"The limit on {' and '.join(small)} must be {_MIN_CR_K} or more."
+            )
         d = cls()
+        # None is left, and no 0, so ``or`` picks a default only where no limit was given.
         age, year = age or d.age, year or d.year
         margins = (min(d.interaction[0], age), min(d.interaction[1], year))
         return cls(age, year, margins, duration or d.duration)

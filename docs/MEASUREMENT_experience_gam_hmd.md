@@ -192,10 +192,10 @@ where SOA publishes its own expected deaths (see
 | No data files added | ✅ Findings only; the 1x1 files never left the maintainer's machine |
 
 <!-- measurement-provenance
-fingerprint: ca418feb63a1ee19dc275a30562a47ff79bd9f51a6407e0489eb6c3ab3a6dc2f
+fingerprint: aa40085416e380d9538f4e3c82cdff3c35125c72a95bcffa3e4c5a49239619f1
 generated: 2026-12-30
 producer: scripts/experience_diligence.py
 method: asserted
-head: 62ed9f0
+head: ee68841
 note: not re-run. ADR-277 makes hgam the harness's default and ADR-278 gives that fit a year effect; these reports come from --model legacy, whose five command lines gave the same reports before and after on made-up caches, but for the added model line and rounding
 -->

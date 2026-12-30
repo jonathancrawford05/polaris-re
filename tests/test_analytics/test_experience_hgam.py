@@ -337,6 +337,14 @@ def test_a_bad_year_is_not_read_as_a_change_in_the_trend() -> None:
     assert np.corrcoef(effects, shift - straight)[0, 1] > 0.95
 
 
+def test_a_limit_below_3_is_refused_and_not_read_as_no_limit() -> None:
+    assert SplineSizes.limited() == SplineSizes()
+    assert SplineSizes.limited(age=3, year=3, duration=3) == SplineSizes(3, 3, (3, 3), 3)
+    for limit in ("age", "year", "duration"):
+        with pytest.raises(PolarisValidationError, match=f"limit on {limit} must be 3 or more"):
+            SplineSizes.limited(**{limit: 0})
+
+
 def test_two_years_are_fitted_without_a_year_effect() -> None:
     """A line through two years leaves nothing to tell a bad year by."""
     two = fit_improvement(_cells(years=np.array([2010, 2011])))

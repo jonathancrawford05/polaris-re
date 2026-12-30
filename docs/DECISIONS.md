@@ -26292,7 +26292,7 @@ The default misses 6 of its bounds:
 
 ## ADR-276: Slice R2-e, projections start from the `hgam` fit, and the dashboard's legacy section goes (ACCEPTED)
 
-**Status:** ACCEPTED 2026-12-30 UTC (proposed 2026-12-29). Asked in the working conversation whether they accept this ADR and the test changes in PR #297 (six deleted, one replaced, four changed, each named in the pull request), the maintainer answered "Accept both". No priced result changes (ADR-272, finding 1). ADR-278 later gave the fit a projection starts from a random effect for each year. The last observed year stays the start.
+**Status:** ACCEPTED 2026-12-30 UTC (proposed 2026-12-29). Asked in the working conversation whether they accept this ADR and the test changes in PR #297 (six deleted, one replaced, four changed, each named in the pull request), the maintainer answered "Accept both". No priced result changes (ADR-272, finding 1). ADR-278 later added a random effect for each year to the fit behind a projection. The last observed year stays the start.
 
 **Pre-registration of the starting rate (committed before the first run; `scripts/gam_projection_anchor.py`).** A projection starts from the fitted improvement of the last observed year, and reads nothing else from the model. That step is at the edge of the data, where a spline is weakest, and ADR-273 averaged it with 14 others. So it is measured alone, for `fit_improvement` as shipped and for the `BayesianTensorMIModel` it replaces.
 - *Data:* the 8 cases of ADR-273, 20 Poisson draws each, seeds not used there.
