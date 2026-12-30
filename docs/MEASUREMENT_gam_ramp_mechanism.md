@@ -287,10 +287,10 @@ The quadratic report therefore duplicates already-committed figures rather than
 disclosing anything new (`DATA_LICENSING.md` §5c).
 
 <!-- measurement-provenance
-fingerprint: 43b7b1fa7d163997b06ff0dbad66a69440f3ca8729fd3a26e0142c108bdb70c1
+fingerprint: 81f7e05a4d640319b72de58f42d5a1da6cd43d2abc680a9bceeea3d24a574bde
 generated: 2026-12-30
 producer: src/polaris_re/analytics/experience_gam.py
 method: asserted
-head: 5322326
+head: 174c5df
 note: not re-run. ADR-277: BayesianMISurfaceResult.project_improvement calls project_to_long_term in experience_contract.py instead of holding its own copy. The measured path (TensorMIModel) is unchanged, and test_experience_gam_ramp_diagnostic.py asserts this document's claims in CI
 -->
