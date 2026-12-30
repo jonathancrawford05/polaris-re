@@ -29,7 +29,6 @@ __all__ = [
     "CANDIDATE_FACTORS",
     "CANONICAL_KEY_COLUMNS",
     "COUNT_MEASURES",
-    "NOTABLE_VARIATION",
     "MIProjection",
     "MISurface",
     "aggregate_seriatim",
