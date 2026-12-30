@@ -20,7 +20,7 @@ import numpy as np
 import polars as pl
 import streamlit as st  # type: ignore[import-untyped]
 
-from polaris_re.analytics.experience_hgam import project_to_long_term
+from polaris_re.analytics.experience_contract import NOTABLE_VARIATION, project_to_long_term
 from polaris_re.core.exceptions import PolarisComputationError, PolarisValidationError
 from polaris_re.gam.cost_model import (
     CostModel,
@@ -46,8 +46,6 @@ from polaris_re.gam.hgam_adapter import HGAM_VERSION, GamFit, SmoothCall, gam, p
 __all__ = ["GamRunResult", "render_gam_section", "run_gam_request"]
 
 GAM_CACHE_KEY = "gam_hgam_fit_cache"
-NOTABLE_VARIATION = 1.1
-"""Pearson dispersion of a Poisson fit above which the page says so."""
 FAMILIES = ("poisson", "quasipoisson", "binomial", "gaussian")
 FAMILY_CHOICES = (*FAMILIES, 'binomial(link="cloglog")')
 """What the page offers: the families, plus the cloglog link the R2 sensitivity cell S1 used.

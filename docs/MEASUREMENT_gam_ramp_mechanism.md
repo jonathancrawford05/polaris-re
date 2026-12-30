@@ -287,10 +287,10 @@ The quadratic report therefore duplicates already-committed figures rather than
 disclosing anything new (`DATA_LICENSING.md` §5c).
 
 <!-- measurement-provenance
-fingerprint: 672040b9af6c549559365fbd2ff1f8946d2851ba1f8c53ab320051a12f95e5df
-generated: 2026-12-29
+fingerprint: 43b7b1fa7d163997b06ff0dbad66a69440f3ca8729fd3a26e0142c108bdb70c1
+generated: 2026-12-30
 producer: src/polaris_re/analytics/experience_gam.py
 method: asserted
-head: 7a9596e
-note: 2026-12-29 ADR-272 amendment 1 (R2-a): the shared contract (cell columns, base rate, static-base guard, MISurface, MIProjection) moved from experience_gam.py to experience_contract.py. The syntax tree of every moved and remaining definition is identical but for docstrings and two names that lost an underscore, so the measured path is unchanged; not regenerated.
+head: 5322326
+note: not re-run. ADR-277: BayesianMISurfaceResult.project_improvement calls project_to_long_term in experience_contract.py instead of holding its own copy. The measured path (TensorMIModel) is unchanged, and test_experience_gam_ramp_diagnostic.py asserts this document's claims in CI
 -->

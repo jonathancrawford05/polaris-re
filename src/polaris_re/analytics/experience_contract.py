@@ -5,13 +5,16 @@ In: the grouped cells (their key and measure columns, :func:`aggregate_seriatim`
 rate :func:`attach_base_rate` puts on them, and the check that it is static
 (:func:`assert_static_base`). Out: the mortality-improvement surface (:class:`MISurface`) and its
 forward projection (:class:`MIProjection`), each of which emits a CUSTOM ``MortalityImprovement``.
+:func:`project_to_long_term` makes the projection, for every model (ADR-277).
 
 Nothing here fits a model. The code was moved unchanged from
 :mod:`polaris_re.analytics.experience_gam` (ADR-272, slice R2-a), which re-exports its public
 names, so that callers which only need the contract do not depend on the older models.
 """
 
+from collections.abc import Callable
 from dataclasses import dataclass
+from statistics import NormalDist
 
 import numpy as np
 import polars as pl
@@ -26,11 +29,13 @@ __all__ = [
     "CANDIDATE_FACTORS",
     "CANONICAL_KEY_COLUMNS",
     "COUNT_MEASURES",
+    "NOTABLE_VARIATION",
     "MIProjection",
     "MISurface",
     "aggregate_seriatim",
     "assert_static_base",
     "attach_base_rate",
+    "project_to_long_term",
 ]
 
 
@@ -56,6 +61,10 @@ the rest are optional dimensions that become GAM factors when present and varyin
 
 COUNT_MEASURES: tuple[str, str] = ("central_exposure", "death_count")
 """By-count exposure/deaths pair — the policy-count experience basis."""
+
+NOTABLE_VARIATION = 1.1
+"""Pearson dispersion of a Poisson fit above which a reader is told: the deaths vary more than that
+family allows (ADR-276)."""
 
 AMOUNT_MEASURES: tuple[str, str] = ("amount_exposed", "death_amount")
 """By-amount exposure/deaths pair — the face-amount-weighted experience basis
@@ -459,3 +468,62 @@ class MIProjection:
             mi_grid=self.mi_grid,
             ultimate_rate=rate,
         )
+
+
+_TAPERS: dict[str, Callable[[np.ndarray], np.ndarray]] = {
+    "cosine": lambda x: 0.5 * (1.0 + np.cos(np.pi * x)),  # the CMI's shape
+    "linear": lambda x: 1.0 - x,
+    "immediate": np.zeros_like,
+}
+"""Weight on the starting rate after a share ``x`` of the convergence period."""
+
+
+def project_to_long_term(
+    ages: np.ndarray,
+    last_observed_year: int,
+    initial_mi: np.ndarray,
+    initial_se: np.ndarray,
+    *,
+    horizon_years: int,
+    long_term_rate: float,
+    convergence_period: int = 20,
+    method: str = "cosine",
+    confidence_level: float = 0.95,
+) -> MIProjection:
+    """Take annual improvement from ``initial_mi`` to a long-term rate, year by year.
+
+    ``MI_x(last_observed_year + k) = long_term_rate + w_k * (initial_mi(x) - long_term_rate)``,
+    with ``w_k`` falling from about 1 to 0 over ``convergence_period`` years. The band is
+    ``w_k * z * initial_se``: it carries the uncertainty of the starting rate only, and closes at
+    the long-term rate, which is an assumption and not an estimate. It does not depend on how the
+    starting rate was fitted (ADR-272), so every model that projects calls it.
+
+    Raises:
+        PolarisValidationError: a horizon or period below 1, an unknown ``method``, or a long-term
+            rate of 1 or more.
+    """
+    if horizon_years < 1 or convergence_period < 1:
+        raise PolarisValidationError("horizon_years and convergence_period must be >= 1.")
+    if method not in _TAPERS:
+        raise PolarisValidationError(f"method must be one of {sorted(_TAPERS)}, got {method!r}.")
+    if long_term_rate >= 1.0:
+        raise PolarisValidationError("long_term_rate is an annual fraction and must be < 1.")
+    if not 0.0 < confidence_level < 1.0:
+        raise PolarisValidationError("confidence_level must be between 0 and 1.")
+    steps = np.arange(1, horizon_years + 1, dtype=np.int64)
+    weight = _TAPERS[method](np.minimum(steps / convergence_period, 1.0))
+    grid = long_term_rate + np.outer(initial_mi - long_term_rate, weight)
+    half = NormalDist().inv_cdf(0.5 + confidence_level / 2.0) * np.outer(initial_se, weight)
+    return MIProjection(
+        ages=np.asarray(ages).astype(np.int64),
+        years=last_observed_year + steps,
+        mi_grid=grid,
+        mi_lower=grid - half,
+        mi_upper=grid + half,
+        confidence_level=confidence_level,
+        long_term_rate=float(long_term_rate),
+        convergence_period=int(convergence_period),
+        method=method,
+        last_observed_year=int(last_observed_year),
+        initial_mi=np.asarray(initial_mi, dtype=np.float64),
+    )

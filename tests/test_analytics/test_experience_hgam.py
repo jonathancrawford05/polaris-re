@@ -12,13 +12,12 @@ import polars as pl
 import pytest
 
 import polaris_re.gam.hgam_adapter as adapter
-from polaris_re.analytics.experience_contract import MISurface
+from polaris_re.analytics.experience_contract import MISurface, project_to_long_term
 from polaris_re.analytics.experience_gam import BayesianTensorMIModel, ExperienceGAM
 from polaris_re.analytics.experience_hgam import (
     SplineSizes,
     fit_effects,
     fit_improvement,
-    project_to_long_term,
 )
 from polaris_re.core.exceptions import PolarisComputationError, PolarisValidationError
 
@@ -306,22 +305,51 @@ def test_the_module_imports_without_hgam() -> None:
 # --- the forward projection (ADR-276) -----------------------------------------------------------
 
 
+@pytest.mark.parametrize(
+    ("method", "weights"),
+    [
+        ("cosine", [(2 + 2**0.5) / 4, 0.5, (2 - 2**0.5) / 4, 0.0, 0.0]),
+        ("linear", [0.75, 0.5, 0.25, 0.0, 0.0]),
+        ("immediate", [0.0, 0.0, 0.0, 0.0, 0.0]),
+    ],
+)
+def test_the_projection_follows_its_closed_form(method: str, weights: list[float]) -> None:
+    """Weights worked out by hand for a period of 4 years; 1.959964 is the 95% normal quantile."""
+    start, error = np.array([0.03, -0.01]), np.array([0.002, 0.005])
+    projection = project_to_long_term(
+        np.array([50, 51]),
+        2020,
+        start,
+        error,
+        horizon_years=5,
+        long_term_rate=0.01,
+        convergence_period=4,
+        method=method,
+    )
+    grid = 0.01 + np.outer(start - 0.01, weights)
+    half = 1.959963984540054 * np.outer(error, weights)
+    np.testing.assert_array_equal(projection.years, [2021, 2022, 2023, 2024, 2025])
+    np.testing.assert_allclose(projection.mi_grid, grid, atol=1e-15)
+    np.testing.assert_allclose(projection.mi_lower, grid - half, atol=1e-15)
+    np.testing.assert_allclose(projection.mi_upper, grid + half, atol=1e-15)
+
+
 @pytest.mark.parametrize("method", ["cosine", "linear", "immediate"])
-def test_the_projection_is_the_older_models_formula(method: str) -> None:
-    """From the same starting rate and error, both give the same grid and band."""
+def test_the_older_model_projects_from_its_last_step_and_its_error(method: str) -> None:
+    """The formula is shared. What the older model adds is the starting rate and its error."""
     fit = BayesianTensorMIModel(_cells()).fit()
     last = fit.improvement_surface(years=YEARS[-2:])
     z = NormalDist().inv_cdf(0.975)
     # The older band is on the log scale: the error of MI is exp(d) times that of d.
     se = (1.0 - last.mi_grid) * (np.log1p(-last.mi_lower) - np.log1p(-last.mi_upper)) / (2.0 * z)
     settings = {"horizon_years": 25, "long_term_rate": 0.012, "convergence_period": 20}
-    old = fit.project_improvement(**settings, method=method)
-    new = project_to_long_term(
+    projection = fit.project_improvement(**settings, method=method)
+    expected = project_to_long_term(
         last.ages, int(YEARS[-1]), last.mi_grid[:, 0], se[:, 0], **settings, method=method
     )
-    np.testing.assert_array_equal(new.years, old.years)
+    np.testing.assert_array_equal(projection.years, expected.years)
     for name in ("mi_grid", "mi_lower", "mi_upper"):
-        np.testing.assert_allclose(getattr(new, name), getattr(old, name), atol=1e-13)
+        np.testing.assert_allclose(getattr(projection, name), getattr(expected, name), atol=1e-13)
 
 
 def test_the_projection_starts_at_the_last_fitted_step_and_ends_at_the_long_term_rate() -> None:

@@ -21,7 +21,6 @@ every candidate factor treated as categorical, even one stored as numbers.
 can be imported without it.
 """
 
-from collections.abc import Callable
 from dataclasses import dataclass, field
 from statistics import NormalDist
 from typing import TYPE_CHECKING
@@ -36,6 +35,7 @@ from polaris_re.analytics.experience_contract import (
     MIProjection,
     MISurface,
     assert_static_base,
+    project_to_long_term,
 )
 from polaris_re.core.exceptions import PolarisComputationError, PolarisValidationError
 
@@ -50,7 +50,6 @@ __all__ = [
     "SplineSizes",
     "fit_effects",
     "fit_improvement",
-    "project_to_long_term",
 ]
 
 _OFFSET = "log_expected"
@@ -299,66 +298,6 @@ def _as_mi_surface(surface: "ImprovementSurface") -> MISurface:
         mi_lower=surface.mi_lower,
         mi_upper=surface.mi_upper,
         confidence_level=surface.level,
-    )
-
-
-_TAPERS: dict[str, Callable[[np.ndarray], np.ndarray]] = {
-    "cosine": lambda x: 0.5 * (1.0 + np.cos(np.pi * x)),  # the CMI's shape
-    "linear": lambda x: 1.0 - x,
-    "immediate": np.zeros_like,
-}
-"""Weight on the starting rate after a share ``x`` of the convergence period."""
-
-
-def project_to_long_term(
-    ages: np.ndarray,
-    last_observed_year: int,
-    initial_mi: np.ndarray,
-    initial_se: np.ndarray,
-    *,
-    horizon_years: int,
-    long_term_rate: float,
-    convergence_period: int = 20,
-    method: str = "cosine",
-    confidence_level: float = 0.95,
-) -> MIProjection:
-    """Take annual improvement from ``initial_mi`` to a long-term rate, year by year.
-
-    ``MI_x(last_observed_year + k) = long_term_rate + w_k * (initial_mi(x) - long_term_rate)``,
-    with ``w_k`` falling from about 1 to 0 over ``convergence_period`` years. The band is
-    ``w_k * z * initial_se``: it carries the uncertainty of the starting rate only, and closes at
-    the long-term rate, which is an assumption and not an estimate. This is the formula of the
-    older ``BayesianMISurfaceResult.project_improvement``, which never depended on how the starting
-    rate was fitted (ADR-272).
-
-    Raises:
-        PolarisValidationError: a horizon or period below 1, an unknown ``method``, or a long-term
-            rate of 1 or more.
-    """
-    if horizon_years < 1 or convergence_period < 1:
-        raise PolarisValidationError("horizon_years and convergence_period must be >= 1.")
-    if method not in _TAPERS:
-        raise PolarisValidationError(f"method must be one of {sorted(_TAPERS)}, got {method!r}.")
-    if long_term_rate >= 1.0:
-        raise PolarisValidationError("long_term_rate is an annual fraction and must be < 1.")
-    if not 0.0 < confidence_level < 1.0:
-        raise PolarisValidationError("confidence_level must be between 0 and 1.")
-    steps = np.arange(1, horizon_years + 1, dtype=np.int64)
-    weight = _TAPERS[method](np.minimum(steps / convergence_period, 1.0))
-    grid = long_term_rate + np.outer(initial_mi - long_term_rate, weight)
-    half = NormalDist().inv_cdf(0.5 + confidence_level / 2.0) * np.outer(initial_se, weight)
-    return MIProjection(
-        ages=np.asarray(ages).astype(np.int64),
-        years=last_observed_year + steps,
-        mi_grid=grid,
-        mi_lower=grid - half,
-        mi_upper=grid + half,
-        confidence_level=confidence_level,
-        long_term_rate=float(long_term_rate),
-        convergence_period=int(convergence_period),
-        method=method,
-        last_observed_year=int(last_observed_year),
-        initial_mi=np.asarray(initial_mi, dtype=np.float64),
     )
 
 
