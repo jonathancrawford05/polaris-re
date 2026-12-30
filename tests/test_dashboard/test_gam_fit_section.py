@@ -105,9 +105,7 @@ def test_frame_without_q_base_still_offers_the_gam_section() -> None:
     def app() -> None:
         import polars as pl
 
-        from polaris_re.dashboard.views.experience_improvement import (
-            _missing_columns_fallback,
-        )
+        from polaris_re.dashboard.views.experience_improvement import _render_hgam_section
 
         cells = pl.DataFrame(
             {
@@ -117,12 +115,11 @@ def test_frame_without_q_base_still_offers_the_gam_section() -> None:
                 "central_exposure": [1000.0] * 20,
             }
         )
-        _missing_columns_fallback(cells, "count", {"q_base"})
+        _render_hgam_section(cells, "count")
 
     at = AppTest.from_function(app, default_timeout=60)
     at.run()
     assert not at.exception
-    assert any("skipped" in w.value for w in at.warning)
     assert any(b.key == "gam_run" for b in at.button)
 
 
@@ -177,14 +174,11 @@ def test_default_formula_uses_q_base_offset_when_present() -> None:
 
 
 @pytest.mark.skipif(AppTest is None, reason="streamlit.testing.v1 not available")
-def test_d2_page_shows_effects_surface_download_and_labelled_legacy_expander() -> None:
+def test_page_shows_effects_surface_download_and_projection() -> None:
     at = AppTest.from_file(APP, default_timeout=120)
     at.run()
     at.sidebar.radio[0].set_value("Mortality Improvement")
     at.run()
-    assert any(
-        "Legacy model" in e.label and "not the HGAM" in e.label for e in at.expander
-    )  # old views stay reachable, labelled
     next(b for b in at.button if b.key == "gam_run").click()
     at.run()
     assert not at.exception
@@ -193,6 +187,10 @@ def test_d2_page_shows_effects_surface_download_and_labelled_legacy_expander() -
     assert "Improvement surface MI_x(y) — engine: gam" in heads
     assert any("not fed to pricing" in w.value for w in at.warning)
     assert len(at.get("download_button")) >= 1  # the HGAM MI surface download (AppTest: generic)
+    assert "Forward projection — engine: gam" in heads
+    next(n for n in at.number_input if n.key == "gam_projection_horizon").set_value(10)
+    at.run()
+    assert not at.exception
 
 
 # R-04 regression: numerical warning filter
@@ -557,7 +555,7 @@ def test_page_opens_with_install_instructions_when_hgam_is_absent(
     assert not at.exception
     assert any("optional `hgam` package" in i.value for i in at.info)
     assert not any(b.key == "gam_run" for b in at.button)
-    assert any("Legacy model" in e.label for e in at.expander)  # the rest of the page is there
+    assert any("Preview data" in e.label for e in at.expander)  # the rest of the page is there
 
 
 def test_a_bam_fit_that_did_not_converge_is_a_failure_with_a_hint(
@@ -632,3 +630,16 @@ def test_deviance_explained_note_is_shown_and_true(engine: str) -> None:
     at.run()
     assert not at.exception
     assert DEVIANCE_EXPLAINED_NOTE in [c.value for c in at.caption]
+
+
+@pytest.mark.skipif(AppTest is None, reason="streamlit.testing.v1 not available")
+@pytest.mark.parametrize(("family", "warned"), [("poisson", True), ("quasipoisson", False)])
+def test_deaths_that_vary_more_than_poisson_are_pointed_out(family: str, warned: bool) -> None:
+    d = _data()
+    noise = pl.Series(np.random.default_rng(3).gamma(4.0, 0.25, d.height))
+    d = d.with_columns(death_count=pl.col("death_count") * 50.0 * noise)
+    res = run_gam_request(d, _R04_FORMULA, family, "gam")
+    at = AppTest.from_function(_show_app, args=(res, d, _R04_FORMULA), default_timeout=60)
+    at.run()
+    assert not at.exception
+    assert any("Choose quasipoisson" in w.value for w in at.warning) == warned

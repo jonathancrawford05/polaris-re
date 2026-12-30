@@ -227,7 +227,8 @@ def test_bayesian_surface_emits_custom_scale(tmp_path: Path) -> None:
     assert scale.base_year == _BASE_YEAR
 
 
-def test_bayesian_projection_emits_future_grid(tmp_path: Path) -> None:
+@pytest.mark.parametrize("flags", [[], ["--bayesian"]])
+def test_projection_emits_future_grid(tmp_path: Path, flags: list[str]) -> None:
     """``--project-horizon`` emits a scale anchored on the last observed year,
     mean-reverting to ``--long-term-rate`` (the beyond-grid ultimate)."""
     exp = tmp_path / "exp.csv"
@@ -241,7 +242,7 @@ def test_bayesian_projection_emits_future_grid(tmp_path: Path) -> None:
             "improvement",
             "-e",
             str(exp),
-            "--bayesian",
+            *flags,
             "--project-horizon",
             "8",
             "--long-term-rate",
@@ -521,15 +522,14 @@ def test_error_no_qbase_no_table(tmp_path: Path) -> None:
     assert "q_base" in result.output
 
 
-def test_error_project_without_bayesian(tmp_path: Path) -> None:
-    """``--project-horizon`` requires ``--bayesian``, exit 1."""
+def test_error_project_with_the_older_spline(tmp_path: Path) -> None:
+    """``--model legacy`` has no projection, exit 1."""
     exp = tmp_path / "exp.csv"
     _write_experience_csv(exp)
-    result = runner.invoke(
-        app, ["experience", "improvement", "-e", str(exp), "--project-horizon", "5"]
-    )
+    flags = ["--model", "legacy", "--project-horizon", "5"]
+    result = runner.invoke(app, ["experience", "improvement", "-e", str(exp), *flags])
     assert result.exit_code == 1
-    assert "project-horizon requires --bayesian" in result.output
+    assert "has no projection" in result.output
 
 
 def test_error_bad_basis(tmp_path: Path) -> None:

@@ -1325,20 +1325,18 @@ uv run polaris experience improvement \
   --output custom_improvement.json \
   --grid-out mi_grid.csv
 
-# Bayesian reduced-rank-GP surface (honest posterior CREDIBLE band), forward-projected
-# 40 years mean-reverting to a 1% long-term rate (CMI/MP-style)
+# The same fit, projected 40 years past the data to a 1% long-term rate (CMI/MP-style)
 uv run polaris experience improvement \
   --experience experience_cells.csv \
   --table soa_vbt_2015 \
-  --bayesian \
   --project-horizon 40 --long-term-rate 0.01 \
   --output custom_improvement_projected.json
 ```
 
 `--output` writes the `MortalityImprovement` (`ImprovementScale.CUSTOM`) JSON — the artifact the
 versioned store and the pricing config consume. `--grid-out` writes the raw `MI_x(y)` grid
-(long-format, with band). `--project-horizon` requires `--bayesian` (the projection anchors on the
-posterior). Tuning knobs: `--age-k` / `--year-k` (upper limits on the splines; the fit decides how
+(long-format, with band). `--project-horizon` starts from the fitted improvement of the last
+observed year and not with `--model legacy`. Tuning knobs: `--age-k` / `--year-k` (upper limits on the splines; the fit decides how
 much of them to use), `--basis {count,amount}`, `--confidence-level`,
 `--age-varying/--no-age-varying`, `--convergence-period`.
 
@@ -1347,7 +1345,7 @@ the older tensor spline, which needs the `ml` extra; its own `--age-df` and `--y
 there. The two models give different rates, so note which one a saved basis came from (`--label`).
 When counts vary more than Poisson, as real experience does, the `hgam` fit estimates by how much. It
 then smooths more and widens its bands to match.
-`--bayesian` is a third model and needs neither.
+`--bayesian` fits the older Gaussian-process model and needs neither.
 
 ### Inspect per-feature effect shapes (diagnostics)
 

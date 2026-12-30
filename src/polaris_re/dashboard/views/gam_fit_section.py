@@ -6,8 +6,7 @@ feeds pricing. Every number shown is ``hgam``'s (verified against ``mgcv`` in it
 repository); what this section adds, the pre-run cost estimate and the effect profiles, is
 MEASUREMENT (own criterion), not parity. ``hgam`` is an optional extra: the page checks for it
 before importing this module.
-The older ``ExperienceGAM`` fit elsewhere on the page is a different model: every figure in
-this section is labelled with its engine.
+Every figure is labelled with its engine.
 """
 
 import io
@@ -21,6 +20,7 @@ import numpy as np
 import polars as pl
 import streamlit as st  # type: ignore[import-untyped]
 
+from polaris_re.analytics.experience_hgam import project_to_long_term
 from polaris_re.core.exceptions import PolarisComputationError, PolarisValidationError
 from polaris_re.gam.cost_model import (
     CostModel,
@@ -46,6 +46,8 @@ from polaris_re.gam.hgam_adapter import HGAM_VERSION, GamFit, SmoothCall, gam, p
 __all__ = ["GamRunResult", "render_gam_section", "run_gam_request"]
 
 GAM_CACHE_KEY = "gam_hgam_fit_cache"
+NOTABLE_VARIATION = 1.1
+"""Pearson dispersion of a Poisson fit above which the page says so."""
 FAMILIES = ("poisson", "quasipoisson", "binomial", "gaussian")
 FAMILY_CHOICES = (*FAMILIES, 'binomial(link="cloglog")')
 """What the page offers: the families, plus the cloglog link the R2 sensitivity cell S1 used.
@@ -103,6 +105,7 @@ class GamRunResult:
     message: str | None
     warnings_seen: tuple[str, ...]
     seconds: float
+    family: str = ""
 
 
 def prepare_frame(cells: pl.DataFrame, basis: str = "count") -> pl.DataFrame:
@@ -171,11 +174,12 @@ def run_gam_request(data: pl.DataFrame, formula: str, family: str, engine: Engin
         message,
         tuple(str(w.message) for w in caught),
         time.perf_counter() - t0,
+        family,
     )
 
 
 def fit_signature(data: pl.DataFrame, formula: str, family: str, engine: str) -> int:
-    """Content+config hash keying a fit, as ``_fit_signature`` does for the older models."""
+    """Content+config hash keying a fit."""
     row_hashes = data.hash_rows()
     return hash((int(row_hashes.sum()), data.height, formula, family, engine))
 
@@ -228,9 +232,8 @@ def render_gam_section(cells: pl.DataFrame, basis: str = "count") -> None:
     st.header("GAM (HGAM fitter) — read-only")
     st.caption(
         f"Fits the `hgam` package ({HGAM_VERSION}) on the loaded data. `hgam` is tested against "
-        "R's mgcv in its own repository; that comparison is not re-run here. This is a "
-        "DIFFERENT model from the experience GAM above; numbers here are labelled with their "
-        "engine. Nothing on this section feeds pricing."
+        "R's mgcv in its own repository; that comparison is not re-run here. Numbers are "
+        "labelled with their engine. Nothing on this section feeds pricing."
     )
     n_bad = nonpositive_exposure(cells, basis)
     if n_bad:
@@ -424,6 +427,13 @@ def _show(res: GamRunResult, data: pl.DataFrame, formula: str, basis: str = "cou
             ).to_pandas(),
             use_container_width=True,
         )
+    variation = float(fit.dispersion.pearson)
+    if res.family == "poisson" and variation > NOTABLE_VARIATION:
+        st.warning(
+            f"These deaths vary {variation:.1f} times as much as the poisson family allows. The "
+            "fit takes that for signal: it smooths too little and its bands are too narrow. "
+            "Choose quasipoisson and run again (ADR-275, amendment 1)."
+        )
     for line in saturation_lines(fit):
         st.warning(f"Basis saturation — {line}")
     try:
@@ -547,8 +557,7 @@ def _show_surface(fit: GamFit, data: pl.DataFrame, engine: Engine, basis: str = 
     st.caption(
         "Other covariates held at: "
         + (", ".join(f"{k} {v}" for k, v in s.reference.items()) or "none")
-        + ". The Bayesian projection fan is not available for the HGAM (it stays on the legacy "
-        "model)."
+        + "."
     )
     st.download_button(
         "Download MI surface (CSV, HGAM)",
@@ -556,4 +565,49 @@ def _show_surface(fit: GamFit, data: pl.DataFrame, engine: Engine, basis: str = 
         file_name="hgam_mi_surface.csv",
         mime="text/csv",
         key="hgam_mi_download",
+    )
+    _show_projection(s, mask, engine)
+
+
+def _show_projection(s: ImprovementSurface, mask: MaskedSurface, engine: Engine) -> None:
+    """A fan from the last fitted year to a long-term rate, for one age at a time (ADR-276)."""
+    from polaris_re.viz.experience_plots import plot_mi_projection
+
+    st.subheader(f"Forward projection — engine: {engine}")
+    shown = ~mask.masked[:, -1]
+    if not shown.any():
+        st.info("No projection: every age is masked in the last year, where it would start.")
+        return
+    c1, c2, c3 = st.columns(3)
+    ages = s.ages[shown].astype(np.int64)
+    age = c1.selectbox("Age", ages.tolist(), index=ages.size // 2, key="gam_projection_age")
+    horizon = c2.number_input(
+        "Years ahead", min_value=1, max_value=60, value=25, key="gam_projection_horizon"
+    )
+    rate = c3.number_input(
+        "Long-term improvement rate",
+        min_value=-0.05,
+        max_value=0.05,
+        value=0.01,
+        step=0.001,
+        format="%.3f",
+        key="gam_projection_rate",
+    )
+    projection = project_to_long_term(
+        ages,
+        int(s.years[-1]),
+        s.mi[shown, -1],
+        s.mi_se[shown, -1],
+        horizon_years=int(horizon),
+        long_term_rate=float(rate),
+        confidence_level=s.level,
+    )
+    fig = plot_mi_projection(projection, age=int(age), band_kind="confidence")
+    st.pyplot(fig)
+    plt.close(fig)
+    st.caption(
+        f"MEASUREMENT: starts at the fitted improvement of {int(s.years[-1])} and moves to the "
+        f"long-term rate over {projection.convergence_period} years. The long-term rate is your "
+        "assumption, so the band shows only the uncertainty of the starting rate and closes there. "
+        "Ages masked in the last year are left out."
     )

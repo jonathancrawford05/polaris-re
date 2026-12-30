@@ -5,6 +5,7 @@
 import dataclasses
 import subprocess
 import sys
+from statistics import NormalDist
 
 import numpy as np
 import polars as pl
@@ -12,8 +13,13 @@ import pytest
 
 import polaris_re.gam.hgam_adapter as adapter
 from polaris_re.analytics.experience_contract import MISurface
-from polaris_re.analytics.experience_gam import ExperienceGAM
-from polaris_re.analytics.experience_hgam import SplineSizes, fit_effects, fit_improvement
+from polaris_re.analytics.experience_gam import BayesianTensorMIModel, ExperienceGAM
+from polaris_re.analytics.experience_hgam import (
+    SplineSizes,
+    fit_effects,
+    fit_improvement,
+    project_to_long_term,
+)
 from polaris_re.core.exceptions import PolarisComputationError, PolarisValidationError
 
 AGES = np.arange(45, 66)
@@ -295,3 +301,55 @@ def test_the_module_imports_without_hgam() -> None:
         "else:\n    raise SystemExit(1)"
     )
     subprocess.run([sys.executable, "-c", code], check=True)
+
+
+# --- the forward projection (ADR-276) -----------------------------------------------------------
+
+
+@pytest.mark.parametrize("method", ["cosine", "linear", "immediate"])
+def test_the_projection_is_the_older_models_formula(method: str) -> None:
+    """From the same starting rate and error, both give the same grid and band."""
+    fit = BayesianTensorMIModel(_cells()).fit()
+    last = fit.improvement_surface(years=YEARS[-2:])
+    z = NormalDist().inv_cdf(0.975)
+    # The older band is on the log scale: the error of MI is exp(d) times that of d.
+    se = (1.0 - last.mi_grid) * (np.log1p(-last.mi_lower) - np.log1p(-last.mi_upper)) / (2.0 * z)
+    settings = {"horizon_years": 25, "long_term_rate": 0.012, "convergence_period": 20}
+    old = fit.project_improvement(**settings, method=method)
+    new = project_to_long_term(
+        last.ages, int(YEARS[-1]), last.mi_grid[:, 0], se[:, 0], **settings, method=method
+    )
+    np.testing.assert_array_equal(new.years, old.years)
+    for name in ("mi_grid", "mi_lower", "mi_upper"):
+        np.testing.assert_allclose(getattr(new, name), getattr(old, name), atol=1e-13)
+
+
+def test_the_projection_starts_at_the_last_fitted_step_and_ends_at_the_long_term_rate() -> None:
+    fit = fit_improvement(_cells())
+    projection = fit.project_improvement(12, 0.004, convergence_period=10)
+    last = fit.improvement_surface().mi_grid[:, -1]
+    np.testing.assert_allclose(projection.initial_mi, last, atol=1e-12)
+    weight = 0.5 * (1.0 + np.cos(np.pi * 3 / 10))
+    np.testing.assert_allclose(projection.mi_grid[:, 2], 0.004 + weight * (last - 0.004))
+    np.testing.assert_allclose(projection.mi_grid[:, 9:], 0.004)
+    width = projection.mi_upper - projection.mi_lower
+    assert np.all(np.diff(width[:, :10], axis=1) < 0.0) and np.allclose(width[:, 9:], 0.0)
+    assert projection.years[0] == YEARS[-1] + 1
+    scale = projection.to_mortality_improvement()
+    assert scale.custom_ultimate_rate == pytest.approx(0.004)
+
+
+@pytest.mark.parametrize(
+    ("change", "message"),
+    [
+        ({"horizon_years": 0}, "must be >= 1"),
+        ({"convergence_period": 0}, "must be >= 1"),
+        ({"method": "other"}, "method must be one of"),
+        ({"long_term_rate": 1.0}, "must be < 1"),
+        ({"confidence_level": 1.0}, "between 0 and 1"),
+    ],
+)
+def test_bad_projection_settings_are_refused(change: dict[str, float], message: str) -> None:
+    settings = {"horizon_years": 5, "long_term_rate": 0.01} | change
+    with pytest.raises(PolarisValidationError, match=message):
+        project_to_long_term(np.array([50]), 2020, np.array([0.02]), np.array([0.001]), **settings)
