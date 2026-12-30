@@ -73,6 +73,7 @@ from polaris_re.analytics.experience_contract import (
     aggregate_seriatim,
     assert_static_base,
     attach_base_rate,
+    project_to_long_term,
 )
 from polaris_re.core.exceptions import PolarisComputationError, PolarisValidationError
 
@@ -1443,26 +1444,6 @@ class BayesianMISurfaceResult:
         design = self._spec.design(self._grid_cols(ages, years))
         return mi_surface_from_design(design, self._theta, self._cov, ages, years, credible_level)
 
-    _CONVERGENCE_METHODS: ClassVar[frozenset[str]] = frozenset({"cosine", "linear", "immediate"})
-
-    def _convergence_weights(self, method: str, horizon: int, period: int) -> np.ndarray:
-        """Per-step weight ``w_k`` (k = 1..horizon) on the ``initial_mi`` deviation.
-
-        ``w`` starts near 1 at the first projected year and reaches 0 at
-        ``k >= period`` (``immediate`` is 0 everywhere). The projected improvement
-        is ``long_term_rate + w_k * (initial_mi - long_term_rate)``, so ``w`` also
-        scales the credible band — the band narrows to zero as the improvement
-        converges to the (deterministic) long-term rate.
-        """
-        k = np.arange(1, horizon + 1, dtype=np.float64)
-        if method == "immediate":
-            return np.zeros_like(k)
-        frac = np.clip(k / float(period), 0.0, 1.0)
-        if method == "linear":
-            return 1.0 - frac
-        # "cosine" — the smooth CMI mortality-improvement convergence shape.
-        return 0.5 * (1.0 + np.cos(np.pi * frac))
-
     def project_improvement(
         self,
         horizon_years: int,
@@ -1485,8 +1466,9 @@ class BayesianMISurfaceResult:
         ``MI_x(last_observed_year + k) = long_term_rate
                                           + w_k * (initial_mi(x) - long_term_rate)``
 
-        where ``w_k`` (see :meth:`_convergence_weights`) tapers from ~1 to 0. This
-        is the CMI/MP-style projection locked as the epic default
+        where ``w_k`` tapers from ~1 to 0: see
+        :func:`~polaris_re.analytics.experience_contract.project_to_long_term`, which holds the
+        formula. This is the CMI/MP-style projection locked as the epic default
         (docs/PLAN_experience_gam.md — "Matern HSGP mean-reverting to a settable
         long-term rate"); the ``te(x, t)`` reduced-rank GP supplies the anchor
         rate *and its posterior uncertainty*, and the long-term rate is a
@@ -1518,21 +1500,6 @@ class BayesianMISurfaceResult:
             PolarisValidationError: On a non-positive horizon/period, an unknown
                 convergence method, or a long-term rate >= 1.
         """
-        from scipy.stats import norm
-
-        if horizon_years < 1:
-            raise PolarisValidationError("horizon_years must be >= 1.")
-        if convergence_period < 1:
-            raise PolarisValidationError("convergence_period must be >= 1.")
-        if method not in self._CONVERGENCE_METHODS:
-            raise PolarisValidationError(
-                f"method must be one of {sorted(self._CONVERGENCE_METHODS)}, got {method!r}."
-            )
-        if long_term_rate >= 1.0:
-            raise PolarisValidationError(
-                "long_term_rate is an annual improvement fraction and must be < 1."
-            )
-
         if ages is None:
             ages = np.arange(self.observed_ages[0], self.observed_ages[1] + 1)
         ages = np.asarray(ages).astype(np.int64)
@@ -1553,26 +1520,16 @@ class BayesianMISurfaceResult:
         # Delta method: d(1 - exp(d))/dd = -exp(d); the SE of MI is exp(d) * se_d.
         se_mi = np.exp(d_last) * se_d
 
-        weights = self._convergence_weights(method, horizon_years, convergence_period)
-        # Broadcast: (A, 1) anchor deviation * (1, K) weights.
-        dev = (initial_mi - long_term_rate)[:, None]
-        mi_grid = long_term_rate + dev * weights[None, :]
-        se_grid = se_mi[:, None] * weights[None, :]
-
-        z = float(norm.ppf(0.5 + credible_level / 2.0))
-        years = np.arange(y_last + 1, y_last + horizon_years + 1, dtype=np.int64)
-        return MIProjection(
-            ages=ages,
-            years=years,
-            mi_grid=mi_grid.astype(np.float64),
-            mi_lower=(mi_grid - z * se_grid).astype(np.float64),
-            mi_upper=(mi_grid + z * se_grid).astype(np.float64),
-            confidence_level=credible_level,
-            long_term_rate=float(long_term_rate),
-            convergence_period=int(convergence_period),
+        return project_to_long_term(
+            ages,
+            y_last,
+            initial_mi,
+            se_mi,
+            horizon_years=horizon_years,
+            long_term_rate=long_term_rate,
+            convergence_period=convergence_period,
             method=method,
-            last_observed_year=y_last,
-            initial_mi=initial_mi.astype(np.float64),
+            confidence_level=credible_level,
         )
 
 

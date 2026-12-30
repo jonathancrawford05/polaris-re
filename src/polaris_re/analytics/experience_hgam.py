@@ -7,7 +7,9 @@ experience_hgam.py: the experience models fitted with the published ``hgam`` pac
 
 :func:`fit_improvement` replaces ``TensorMIModel``: grouped cells in, an
 :class:`~polaris_re.analytics.experience_contract.MISurface` out. It adds
-``s(calendar_year) + ti(attained_age, calendar_year)``.
+``s(calendar_year) + ti(attained_age, calendar_year)``, and a random effect for each year. In a bad
+year deaths rise at every age at once, and without that term the model reads it as a change in the
+trend (ADR-278). The improvement it reports is the underlying one: the year effects are left out.
 
 Both fit by REML through :mod:`polaris_re.gam.hgam_adapter`. The spline sizes ``k`` are upper
 limits: the penalty decides how much of them is used, where the older models' ``df`` was used in
@@ -21,7 +23,6 @@ every candidate factor treated as categorical, even one stored as numbers.
 can be imported without it.
 """
 
-from collections.abc import Callable
 from dataclasses import dataclass, field
 from statistics import NormalDist
 from typing import TYPE_CHECKING
@@ -36,11 +37,13 @@ from polaris_re.analytics.experience_contract import (
     MIProjection,
     MISurface,
     assert_static_base,
+    project_to_long_term,
 )
 from polaris_re.core.exceptions import PolarisComputationError, PolarisValidationError
 
 if TYPE_CHECKING:
     from polaris_re.gam.effects import ImprovementSurface
+    from polaris_re.gam.fit_report import SaturatedTerm
     from polaris_re.gam.hgam_adapter import GamFit
 
 __all__ = [
@@ -49,12 +52,15 @@ __all__ = [
     "SplineSizes",
     "fit_effects",
     "fit_improvement",
-    "project_to_long_term",
 ]
 
 _OFFSET = "log_expected"
 _MIN_CR_K = 3
 """The smallest ``k`` of a cubic regression spline."""
+YEAR_EFFECT = "s(year_effect)"
+"""Label of the random effect for the calendar year."""
+MIN_YEARS_FOR_EFFECT = 3
+"""A straight line fits two years exactly, so nothing is left to tell a bad year by."""
 
 
 @dataclass(frozen=True)
@@ -71,6 +77,28 @@ class SplineSizes:
     interaction: tuple[int, int] = (12, 7)
     """Age and calendar-year margins of ``ti(attained_age, calendar_year)``."""
     duration: int = 10
+
+    @classmethod
+    def limited(
+        cls, *, age: int | None = None, year: int | None = None, duration: int | None = None
+    ) -> "SplineSizes":
+        """The defaults with some limits replaced. A smaller age or year limit also holds for that
+        margin of the interaction, or it would not limit the surface.
+
+        Raises:
+            PolarisValidationError: a limit is below 3, the least that a spline can use.
+        """
+        given = {"age": age, "year": year, "duration": duration}
+        small = [name for name, k in given.items() if k is not None and k < _MIN_CR_K]
+        if small:
+            raise PolarisValidationError(
+                f"The limit on {' and '.join(small)} must be {_MIN_CR_K} or more."
+            )
+        d = cls()
+        # None is left, and no 0, so ``or`` picks a default only where no limit was given.
+        age, year = age or d.age, year or d.year
+        margins = (min(d.interaction[0], age), min(d.interaction[1], year))
+        return cls(age, year, margins, duration or d.duration)
 
 
 @dataclass(frozen=True)
@@ -92,6 +120,12 @@ class _Fitted:
     @property
     def n_cells(self) -> int:
         return self.frame.height
+
+    def smooth_use(self) -> "list[SaturatedTerm]":
+        """Degrees of freedom each smooth used, of those its limit allows."""
+        from polaris_re.gam.fit_report import term_saturation
+
+        return term_saturation(self.fit)
 
 
 @dataclass(frozen=True)
@@ -187,6 +221,18 @@ class ImprovementFit(_Fitted):
     age_varying: bool
     observed_ages: tuple[int, int]
     observed_years: tuple[int, int]
+    year_effect: bool
+    """Whether the model has a random effect for the year, which the surface leaves out."""
+
+    def year_effects(self) -> dict[int, float]:
+        """The effect of each year on log deaths at all ages: +0.01 is a year 1% worse than the
+        trend. Shrunk towards 0, as random effects are. Empty without the term."""
+        if not self.year_effect:
+            return {}
+        block = next(b for b in self.fit.design["term_blocks"] if b["label"] == YEAR_EFFECT)
+        years = self.frame["year_effect"].dtype.categories.to_list()  # type: ignore[attr-defined]
+        effects = self.fit.coef_full[block["start"] : block["end"]]
+        return {int(y): float(e) for y, e in zip(years, effects, strict=True)}
 
     def improvement_surface(
         self,
@@ -203,15 +249,26 @@ class ImprovementFit(_Fitted):
                 the observed range.
             confidence_level: two-sided level of the band.
         """
-        surface = self._surface(ages, years, confidence_level)
-        return MISurface(
-            ages=surface.ages.astype(np.int64),
-            years=surface.years.astype(np.int64),
-            mi_grid=surface.mi,
-            mi_lower=surface.mi_lower,
-            mi_upper=surface.mi_upper,
-            confidence_level=confidence_level,
+        return _as_mi_surface(self._surface(ages, years, confidence_level))
+
+    def improvement_between(
+        self, start_year: int, end_year: int, ages: np.ndarray, confidence_level: float = 0.95
+    ) -> MISurface:
+        """Total improvement from ``start_year`` to ``end_year`` as one step, so the band is the
+        delta-method band of the whole window. ``years`` holds ``end_year`` alone."""
+        if end_year <= start_year:
+            raise PolarisValidationError("improvement_between needs start_year < end_year.")
+        from polaris_re.gam.effects import improvement_surface
+
+        surface = improvement_surface(
+            self.fit,
+            self.frame,
+            ages=np.asarray(ages),
+            years=np.array([end_year]),
+            step=float(end_year - start_year),
+            level=confidence_level,
         )
+        return _as_mi_surface(surface)
 
     def project_improvement(
         self,
@@ -262,63 +319,14 @@ class ImprovementFit(_Fitted):
         )
 
 
-_TAPERS: dict[str, Callable[[np.ndarray], np.ndarray]] = {
-    "cosine": lambda x: 0.5 * (1.0 + np.cos(np.pi * x)),  # the CMI's shape
-    "linear": lambda x: 1.0 - x,
-    "immediate": np.zeros_like,
-}
-"""Weight on the starting rate after a share ``x`` of the convergence period."""
-
-
-def project_to_long_term(
-    ages: np.ndarray,
-    last_observed_year: int,
-    initial_mi: np.ndarray,
-    initial_se: np.ndarray,
-    *,
-    horizon_years: int,
-    long_term_rate: float,
-    convergence_period: int = 20,
-    method: str = "cosine",
-    confidence_level: float = 0.95,
-) -> MIProjection:
-    """Take annual improvement from ``initial_mi`` to a long-term rate, year by year.
-
-    ``MI_x(last_observed_year + k) = long_term_rate + w_k * (initial_mi(x) - long_term_rate)``,
-    with ``w_k`` falling from about 1 to 0 over ``convergence_period`` years. The band is
-    ``w_k * z * initial_se``: it carries the uncertainty of the starting rate only, and closes at
-    the long-term rate, which is an assumption and not an estimate. This is the formula of the
-    older ``BayesianMISurfaceResult.project_improvement``, which never depended on how the starting
-    rate was fitted (ADR-272).
-
-    Raises:
-        PolarisValidationError: a horizon or period below 1, an unknown ``method``, or a long-term
-            rate of 1 or more.
-    """
-    if horizon_years < 1 or convergence_period < 1:
-        raise PolarisValidationError("horizon_years and convergence_period must be >= 1.")
-    if method not in _TAPERS:
-        raise PolarisValidationError(f"method must be one of {sorted(_TAPERS)}, got {method!r}.")
-    if long_term_rate >= 1.0:
-        raise PolarisValidationError("long_term_rate is an annual fraction and must be < 1.")
-    if not 0.0 < confidence_level < 1.0:
-        raise PolarisValidationError("confidence_level must be between 0 and 1.")
-    steps = np.arange(1, horizon_years + 1)
-    weight = _TAPERS[method](np.minimum(steps / convergence_period, 1.0))
-    grid = long_term_rate + np.outer(initial_mi - long_term_rate, weight)
-    half = NormalDist().inv_cdf(0.5 + confidence_level / 2.0) * np.outer(initial_se, weight)
-    return MIProjection(
-        ages=np.asarray(ages).astype(np.int64),
-        years=last_observed_year + steps,
-        mi_grid=grid,
-        mi_lower=grid - half,
-        mi_upper=grid + half,
-        confidence_level=confidence_level,
-        long_term_rate=float(long_term_rate),
-        convergence_period=int(convergence_period),
-        method=method,
-        last_observed_year=int(last_observed_year),
-        initial_mi=np.asarray(initial_mi, dtype=np.float64),
+def _as_mi_surface(surface: "ImprovementSurface") -> MISurface:
+    return MISurface(
+        ages=surface.ages.astype(np.int64),
+        years=surface.years.astype(np.int64),
+        mi_grid=surface.mi,
+        mi_lower=surface.mi_lower,
+        mi_upper=surface.mi_upper,
+        confidence_level=surface.level,
     )
 
 
@@ -484,6 +492,7 @@ def fit_improvement(
     age_varying: bool = True,
     sizes: SplineSizes | None = None,
     overdispersion: bool | None = None,
+    year_effect: bool = True,
     allow_generational_base: bool = False,
 ) -> ImprovementFit:
     """Fit the improvement model to grouped experience cells.
@@ -497,6 +506,8 @@ def fit_improvement(
         sizes: upper limits on each smooth.
         overdispersion: True estimates the scale (quasi-Poisson), False fits Poisson. The default
             estimates it for amounts, and for counts when their dispersion is above 1.
+        year_effect: give each calendar year a random effect on the deaths of all ages, so that a
+            good or bad year is not read as a change in the trend. Left out below three years.
         allow_generational_base: skip the check that ``q_base`` is static. The surface is then
             improvement beyond what the base already assumes.
 
@@ -506,13 +517,19 @@ def fit_improvement(
         ImportError: ``hgam`` is not installed; the message says how to install it.
     """
     deaths, expected = _checked_cells(cells, basis, {"calendar_year"})
-    if cells["calendar_year"].n_unique() < 2:
+    n_years = cells["calendar_year"].n_unique()
+    if n_years < 2:
         raise PolarisValidationError(
             "An improvement trend needs more than one distinct calendar_year."
         )
     if not allow_generational_base:
         assert_static_base(cells)
     frame, factors = _model_frame(cells, expected)
+    year_effect = year_effect and n_years >= MIN_YEARS_FOR_EFFECT
+    if year_effect:
+        # Text, so that the model takes it as a category. It is the same at both ends of a contrast,
+        # so it drops out of the improvement.
+        frame = frame.with_columns(year_effect=_as_factor(cells["calendar_year"]))
     sizes = sizes or SplineSizes()
     formula = _formula(
         deaths,
@@ -522,6 +539,7 @@ def fit_improvement(
             _interaction(sizes.interaction, frame) if age_varying else None,
             _duration(sizes.duration, frame),
             *factors,
+            's(year_effect, bs="re")' if year_effect else None,
         ],
     )
     fit, scaled = _fit(formula, frame, basis, overdispersion)
@@ -538,4 +556,5 @@ def fit_improvement(
         overdispersion_applied=scaled,
         observed_ages=(int(ages.min()), int(ages.max())),  # type: ignore[arg-type]
         observed_years=(int(years.min()), int(years.max())),  # type: ignore[arg-type]
+        year_effect=year_effect,
     )

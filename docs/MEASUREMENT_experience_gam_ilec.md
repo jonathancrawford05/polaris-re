@@ -300,10 +300,10 @@ because the aggregation level is an explicit parameter (ADR-182) rather than a
 buried default.
 
 <!-- measurement-provenance
-fingerprint: 068acd3d25f382ca98919654b68b70f9fc0f5650117d153109b0f6e28240e424
-generated: 2026-12-29
+fingerprint: aa40085416e380d9538f4e3c82cdff3c35125c72a95bcffa3e4c5a49239619f1
+generated: 2026-12-30
 producer: scripts/experience_diligence.py
 method: asserted
-head: 7a9596e
-note: 2026-12-29 ADR-272 amendment 1 (R2-a): the shared contract (cell columns, base rate, static-base guard, MISurface, MIProjection) moved from experience_gam.py to experience_contract.py. The syntax tree of every moved and remaining definition is identical but for docstrings and two names that lost an underscore, so the measured path is unchanged; not regenerated.
+head: ee68841
+note: not re-run. ADR-277 makes hgam the harness's default and ADR-278 gives that fit a year effect; these reports come from --model legacy, whose five command lines gave the same reports before and after on made-up caches, but for the added model line and rounding
 -->

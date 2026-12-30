@@ -4066,10 +4066,13 @@ def _render_experience_mi(
     n_cells: int,
     observed_ages: tuple[int, int],
     observed_years: tuple[int, int],
+    year_effect: bool | None,
     surface: "MISurface | MIProjection",
     improvement: "MortalityImprovement",
 ) -> None:
-    """Render a Rich summary of a fitted / projected MI surface and the emitted scale."""
+    """Render a Rich summary of a fitted / projected MI surface and the emitted scale.
+
+    ``year_effect`` is None for the older models, which have no such term."""
     band_label = "credible" if backend == "bayesian" else "confidence"
 
     summary = Table(title="Experience mortality-improvement surface", show_header=False)
@@ -4082,6 +4085,11 @@ def _render_experience_mi(
     summary.add_row("Dispersion φ", f"{dispersion:.3f}")
     summary.add_row("Observed ages", f"{observed_ages[0]}-{observed_ages[1]}")
     summary.add_row("Observed years", f"{observed_years[0]}-{observed_years[1]}")
+    if year_effect is not None:
+        summary.add_row(
+            "Good and bad years",
+            "separate from the trend" if year_effect else "in the trend (fewer than 3 years)",
+        )
     summary.add_row(f"Band ({band_label})", f"{surface.confidence_level:.0%}")
     console.print(summary)
 
@@ -4325,11 +4333,7 @@ def experience_improvement_cmd(
             else:
                 from polaris_re.analytics.experience_hgam import SplineSizes, fit_improvement
 
-                default = SplineSizes()
-                age, year = age_k or default.age, year_k or default.year
-                # A smaller limit also holds for the interaction, or it would not limit the surface.
-                margins = (min(default.interaction[0], age), min(default.interaction[1], year))
-                sizes = SplineSizes(age=age, year=year, interaction=margins)
+                sizes = SplineSizes.limited(age=age_k, year=year_k)
                 result = fit_improvement(cells, basis=basis, age_varying=age_varying, sizes=sizes)
                 if project_horizon > 0:
                     surface = result.project_improvement(
@@ -4363,6 +4367,7 @@ def experience_improvement_cmd(
         n_cells=result.n_cells,
         observed_ages=result.observed_ages,
         observed_years=result.observed_years,
+        year_effect=getattr(result, "year_effect", None),
         surface=surface,
         improvement=improvement,
     )
@@ -4571,10 +4576,7 @@ def experience_fit_cmd(
             else:
                 from polaris_re.analytics.experience_hgam import SplineSizes, fit_effects
 
-                default = SplineSizes()
-                sizes = SplineSizes(
-                    age=age_k or default.age, duration=duration_k or default.duration
-                )
+                sizes = SplineSizes.limited(age=age_k, duration=duration_k)
                 result = fit_effects(cells, basis=basis, sizes=sizes)
         except (PolarisValidationError, PolarisComputationError, ImportError) as exc:
             # Escaped: the install message names the extra in square brackets.

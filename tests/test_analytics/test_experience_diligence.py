@@ -56,6 +56,10 @@ pytestmark = pytest.mark.filterwarnings(
     "ignore::statsmodels.tools.sm_exceptions.PerfectSeparationWarning"
 )
 
+BOTH_MODELS = pytest.mark.parametrize(
+    "model", [{}, {"model": "legacy", "year_df": 3}], ids=["hgam", "legacy"]
+)
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SCRIPT_PATH = REPO_ROOT / "scripts" / "experience_diligence.py"
 
@@ -585,6 +589,56 @@ def test_window_contrast_telescopes_to_the_annual_grid(tmp_path: Path) -> None:
     np.testing.assert_allclose(np.array(window.annualised_mi), geometric, rtol=1e-12, atol=1e-14)
 
 
+def _noisy_cells(seed: int = 5) -> pl.DataFrame:
+    """Deaths that vary about 8 times as much as Poisson, on a static empirical base."""
+    rng = np.random.default_rng(seed)
+    ages, years = (g.ravel() for g in np.meshgrid(np.arange(45, 86), np.arange(2000, 2016)))
+    mean = 1.0e5 * 0.002 * np.exp(0.08 * (ages - 45)) * 0.99 ** (years - 2000)
+    cells = pl.DataFrame(
+        {
+            "attained_age": ages,
+            "calendar_year": years,
+            "central_exposure": np.full(ages.size, 1.0e5),
+            "death_count": rng.negative_binomial(mean / 7.0, 1.0 / 8.0).astype(float),
+        }
+    )
+    return attach_empirical_base(
+        cells, exposure_col="central_exposure", deaths_col="death_count"
+    ).cells
+
+
+def test_hgam_window_contrast_telescopes_and_carries_the_whole_window_band() -> None:
+    """The same identity on an ``hgam`` fit, plus the band, from ``predict`` as a second route."""
+    from polaris_re.analytics.experience_diligence import _window_mi
+    from polaris_re.analytics.experience_hgam import fit_improvement
+    from polaris_re.gam.hgam_adapter import predict_design
+
+    result = fit_improvement(_noisy_cells())
+    ref = np.array([50, 65, 80], dtype=np.int64)
+    window = _window_mi(result, ref, 2002, 2008, 0.95)
+    annual = result.improvement_surface(ages=ref, years=np.arange(2002, 2009))
+    geometric = 1.0 - np.exp(np.mean(np.log1p(-annual.mi_grid), axis=1))
+    np.testing.assert_allclose(window.annualised_mi, geometric, rtol=1e-10)
+
+    def rows(year: int) -> np.ndarray:
+        columns = {
+            "attained_age": ref.astype(float),
+            "calendar_year": np.full(3, float(year)),
+            "log_expected": np.zeros(3),
+            "year_effect": pl.Series(["2005"] * 3, dtype=result.frame["year_effect"].dtype),
+        }
+        encoded = result.fit.encode(pl.DataFrame(columns))
+        return predict_design(result.fit.model, result.fit.term_states, encoded)
+
+    d = rows(2008) - rows(2002)
+    se = np.sqrt(np.einsum("ij,jk,ik->i", d, result.fit.vcov(), d))
+    eta = d @ result.fit.coef_full
+    np.testing.assert_allclose(window.lower, 1 - np.exp((eta + 1.959963985 * se) / 6), rtol=1e-6)
+    np.testing.assert_allclose(window.upper, 1 - np.exp((eta - 1.959963985 * se) / 6), rtol=1e-6)
+    with pytest.raises(PolarisValidationError, match="start_year < end_year"):
+        result.improvement_between(2008, 2008, ref)
+
+
 # --------------------------------------------------------------------------- #
 # End to end — HMD
 # --------------------------------------------------------------------------- #
@@ -804,6 +858,7 @@ def test_auto_overdispersion_applies_and_says_so(tmp_path: Path) -> None:
     """`overdispersion="auto"` must scale on real-looking data and report it."""
     _write_hmd_cache(tmp_path, "USA", _constant_mi(0.012))
     kwargs = dict(
+        model="legacy",
         source="hmd",
         cache_dir=tmp_path,
         country="USA",
@@ -823,12 +878,78 @@ def test_auto_overdispersion_applies_and_says_so(tmp_path: Path) -> None:
     assert not any("quasi-Poisson" in c for c in auto.caveats)
 
 
+@pytest.mark.parametrize(
+    ("kwargs", "match"),
+    [
+        ({"model": "tensor"}, "model must be 'hgam' or 'legacy'"),
+        ({"year_df": 3}, "year_df would have no effect on model='hgam'"),
+        ({"model": "legacy", "age_k": 10, "year_k": 5}, "age_k and year_k would have no effect"),
+        ({"year_k": 2}, "year_k must be 3 or more"),
+    ],
+)
+def test_a_setting_of_the_other_model_is_refused_before_the_data_is_read(
+    tmp_path: Path, kwargs, match: str
+) -> None:
+    """The cache is empty, so reaching the loader would raise a different error."""
+    with pytest.raises(PolarisValidationError, match=match):
+        run_diligence(source="hmd", cache_dir=tmp_path, **kwargs)
+
+
+def test_the_report_names_the_model_and_its_own_settings(tmp_path: Path) -> None:
+    _write_hmd_cache(tmp_path, "USA", _slowing_mi(0.020, 0.005))
+    kwargs = dict(source="hmd", cache_dir=tmp_path, min_age=50, max_age=70, max_year=2019)
+    hgam = run_diligence(**kwargs, reference_ages=(55, 65), year_k=5)
+    legacy = run_diligence(**kwargs, reference_ages=(55, 65), model="legacy")
+
+    assert hgam.fit["model"] == "hgam" and legacy.fit["model"] == "legacy"
+    # A limit of 5 on the year also holds inside the interaction.
+    assert 's(calendar_year, bs="cr", k=5)' in hgam.fit["formula"]
+    assert "k=c(12, 5)" in hgam.fit["formula"]
+    assert set(hgam.fit["edf"]) == {
+        "s(attained_age)",
+        "s(calendar_year)",
+        "ti(attained_age,calendar_year)",
+        "s(year_effect)",
+    }
+    assert list(hgam.fit["year_effects"]) == [str(y) for y in range(1990, 2020)]
+    assert "year_effects" not in legacy.fit
+    assert any("underlying trend" in c for c in hgam.caveats)
+    assert not any("underlying trend" in c or "`s(year_effect)`" in c for c in legacy.caveats)
+    assert not any("`s(year_effect)` uses" in c for c in hgam.caveats)
+    assert "year_df" not in hgam.fit and "interior_knots" not in hgam.fit
+    assert legacy.fit["year_df"] == 4 and "formula" not in legacy.fit
+    # The break in the trend needs all of a limit of 5, and the report says so.
+    assert any("`s(calendar_year)` uses" in c and "--year-k" in c for c in hgam.caveats)
+
+
+def test_an_estimated_scale_is_reported_without_the_older_models_claim(tmp_path: Path) -> None:
+    """On ``hgam`` the scale also moves the surface, so "covariance only" would be false."""
+    _write_ilec_cache(tmp_path, actual_mi=0.010, soa_mi=0.010)
+    path = resolve_ilec_path(cache_dir=tmp_path)
+    cells = pl.read_csv(path, separator="\t")
+    noise = np.random.default_rng(11).gamma(4.0, 0.25, cells.height)
+    cells.with_columns(Death_Count=pl.col("Death_Count") * pl.Series(noise)).write_csv(
+        path, separator="\t"
+    )
+    kwargs = dict(source="ilec", cache_dir=tmp_path, reference_ages=(55, 65))
+    hgam = run_diligence(**kwargs)
+    legacy = run_diligence(**kwargs, model="legacy", year_df=3)
+    for report in (hgam, legacy):
+        assert report.fit["dispersion"] > 1.0
+        assert report.fit["overdispersion_applied"]
+    assert any("scale was estimated" in c for c in hgam.caveats)
+    assert not any("covariance only" in c for c in hgam.caveats)
+    assert any("covariance only" in c for c in legacy.caveats)
+    assert not run_diligence(**kwargs, overdispersion="off").fit["overdispersion_applied"]
+
+
 def test_a_short_window_with_a_flexible_year_spline_is_flagged(tmp_path: Path) -> None:
     """The ILEC 2012-2019 defect: year_df=4 over 8 years bends at the boundary and
     spikes the terminal year. The report must say so rather than let a reader quote
     a spline artefact as experience."""
     _write_ilec_cache(tmp_path, actual_mi=0.010, soa_mi=0.010)
     flexible = run_diligence(
+        model="legacy",
         source="ilec",
         cache_dir=tmp_path,
         min_age=50,
@@ -837,6 +958,7 @@ def test_a_short_window_with_a_flexible_year_spline_is_flagged(tmp_path: Path) -
         year_df=4,
     )
     tight = run_diligence(
+        model="legacy",
         source="ilec",
         cache_dir=tmp_path,
         min_age=50,
@@ -875,6 +997,7 @@ def test_an_invalid_spline_margin_is_a_sentence_not_a_traceback(
     _write_hmd_cache(tmp_path, "USA", _constant_mi(0.012))
     with pytest.raises(PolarisValidationError, match=match):
         run_diligence(
+            model="legacy",
             source="hmd",
             cache_dir=tmp_path,
             country="USA",
@@ -894,6 +1017,7 @@ def test_a_linear_year_margin_is_accepted_where_the_old_floor_refused_it(
     previous guard rejected it outright as "below the cubic B-spline minimum"."""
     _write_hmd_cache(tmp_path, "USA", _constant_mi(0.012))
     report = run_diligence(
+        model="legacy",
         source="hmd",
         cache_dir=tmp_path,
         country="USA",
@@ -953,7 +1077,8 @@ def test_duration_band_representative_is_calendar_invariant() -> None:
     assert banded["duration_months"].n_unique() == 1
 
 
-def test_duration_bands_survive_the_static_base_guard(tmp_path: Path) -> None:
+@BOTH_MODELS
+def test_duration_bands_survive_the_static_base_guard(tmp_path: Path, model) -> None:
     """End to end: banding must fit, control duration, and not trip Anchor 1."""
     _write_ilec_cache(tmp_path, actual_mi=0.010, soa_mi=0.010)
     from polaris_re.analytics.experience_diligence import DEFAULT_DURATION_BAND_EDGES
@@ -964,7 +1089,7 @@ def test_duration_bands_survive_the_static_base_guard(tmp_path: Path) -> None:
         min_age=50,
         max_age=70,
         reference_ages=(55, 65),
-        year_df=3,
+        **model,
     )
     banded = run_diligence(
         source="ilec",
@@ -972,7 +1097,7 @@ def test_duration_bands_survive_the_static_base_guard(tmp_path: Path) -> None:
         min_age=50,
         max_age=70,
         reference_ages=(55, 65),
-        year_df=3,
+        **model,
         duration_band_edges=DEFAULT_DURATION_BAND_EDGES,
     )
     assert "duration_months" not in pooled.aggregation["group_keys"]
@@ -1093,7 +1218,8 @@ def test_ilec_ae_drifts_when_the_improvement_disagrees(tmp_path: Path) -> None:
     np.testing.assert_allclose(ae.frame["ae_mi"].to_numpy(), expected, rtol=1e-9)
 
 
-def test_ilec_surface_comparison_recovers_soas_own_improvement(tmp_path: Path) -> None:
+@BOTH_MODELS
+def test_ilec_surface_comparison_recovers_soas_own_improvement(tmp_path: Path, model) -> None:
     """SOA's expected-with-MI over expected-without IS their MI assumption. Ours
     is fitted independently; on identical cells the two must agree."""
     _write_ilec_cache(tmp_path, actual_mi=0.013, soa_mi=0.013)
@@ -1103,7 +1229,7 @@ def test_ilec_surface_comparison_recovers_soas_own_improvement(tmp_path: Path) -
         min_age=50,
         max_age=75,
         reference_ages=(55, 65, 75),
-        year_df=3,
+        **model,
     )
     soa = report.soa_comparison
     assert soa is not None
@@ -1112,7 +1238,8 @@ def test_ilec_surface_comparison_recovers_soas_own_improvement(tmp_path: Path) -
     assert soa.mean_absolute_difference < 5e-4
 
 
-def test_ilec_surface_comparison_shows_a_disagreement(tmp_path: Path) -> None:
+@BOTH_MODELS
+def test_ilec_surface_comparison_shows_a_disagreement(tmp_path: Path, model) -> None:
     _write_ilec_cache(tmp_path, actual_mi=0.020, soa_mi=0.005)
     report = run_diligence(
         source="ilec",
@@ -1120,7 +1247,7 @@ def test_ilec_surface_comparison_shows_a_disagreement(tmp_path: Path) -> None:
         min_age=50,
         max_age=75,
         reference_ages=(55, 65, 75),
-        year_df=3,
+        **model,
     )
     soa = report.soa_comparison
     assert soa is not None
@@ -1382,7 +1509,8 @@ def test_standardisation_excludes_cells_absent_in_some_year() -> None:
     assert abs(result.standardised_slope_per_year) < 1e-12
 
 
-def test_ilec_report_carries_the_ae_decomposition(tmp_path: Path) -> None:
+@BOTH_MODELS
+def test_ilec_report_carries_the_ae_decomposition(tmp_path: Path, model) -> None:
     _write_ilec_cache(tmp_path, actual_mi=0.010, soa_mi=0.010)
     report = run_diligence(
         source="ilec",
@@ -1390,7 +1518,7 @@ def test_ilec_report_carries_the_ae_decomposition(tmp_path: Path) -> None:
         min_age=50,
         max_age=70,
         reference_ages=(55, 65),
-        year_df=3,
+        **model,
     )
     assert report.standardised_ae is not None
     payload = report.to_dict()["standardised_ae"]

@@ -12,12 +12,17 @@ mechanical diff without disturbing prose that a human wrote.
 
 | File | Produced by |
 |---|---|
-| `experience_gam_hmd_usa.{json,md}` | `--source hmd --country USA --min-year 1990 --max-year 2019` |
-| `experience_gam_hmd_gbrtenw.{json,md}` | `--source hmd --country GBRTENW --min-year 1990 --max-year 2019` |
-| `experience_gam_ilec.{json,md}` | `--source ilec --year-df 3` |
-| `experience_gam_ilec_duration_banded.{json,md}` | `--source ilec --year-df 3 --duration-bands` |
-| `experience_gam_ilec_duration_banded_quadratic.{json,md}` | `--source ilec --year-df 2 --year-degree 2 --duration-bands` |
+| `experience_gam_hmd_usa.{json,md}` | `--model legacy --source hmd --country USA --min-year 1990 --max-year 2019` |
+| `experience_gam_hmd_gbrtenw.{json,md}` | `--model legacy --source hmd --country GBRTENW --min-year 1990 --max-year 2019` |
+| `experience_gam_ilec.{json,md}` | `--model legacy --source ilec --year-df 3` |
+| `experience_gam_ilec_duration_banded.{json,md}` | `--model legacy --source ilec --year-df 3 --duration-bands` |
+| `experience_gam_ilec_duration_banded_quadratic.{json,md}` | `--model legacy --source ilec --year-df 2 --year-degree 2 --duration-bands` |
 | `gam_real_data_trial_2026-10-15.json` | `scripts/gam_real_data_trial.py collect` after `all` (tier L; the script and the engine it ran were removed in ADR-269, last on main at `e0167e5`). Written reading: `docs/MEASUREMENT_gam_real_data_trial_ilec.md` |
+
+The five experience reports are from the older model (`TensorMIModel`). `hgam` has been the
+harness's default since ADR-277, so they need `--model legacy`; otherwise the harness refuses the
+`--year-df` flags. Reports from `hgam` are not here yet: whether to commit them, above all ILEC's,
+is the maintainer's decision (`../DATA_LICENSING.md` §5b, §5d).
 
 The three ILEC runs are all kept **on purpose**; each pair's difference is itself a
 finding. Pooled versus banded shows duration mix confounding the trend (ADR-182
@@ -134,10 +139,12 @@ withdrawn.** Rounding cannot be tie-free: every cutoff has values sitting within
 round. Observed 2026-08-08 on a control re-run — `dropped_exposure_share` moved
 `9.17073903863e-05` → `...64e-05` while every fitted quantity was bit-identical.
 
-What holds is the useful part: **the estimator is deterministic**, so the surface,
-the bands, the dispersion and the verdict reproduce exactly. Aggregation ratios
-over ~10^5 cells can move in their last reported digit. Compare a re-run with a
-numeric diff, not `cmp`.
+What holds is the useful part: **a re-run agrees to rounding, not to the last
+digit.** Until 2026-12-29 this paragraph said that the surface, the bands, the
+dispersion and the verdict reproduce exactly. A re-run of all five on the
+maintainer's machine that day, at `a326ac5`, showed that to be too strong: some
+improvement rates and bands moved in their last digits too, by at most 3e-11.
+Compare a re-run with a numeric diff, not `cmp`.
 
 Acquisition and the exact commands are in
 `docs/RUNBOOK_experience_data_acquisition.md` §3.

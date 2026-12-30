@@ -1344,7 +1344,9 @@ The fit needs the optional extra `hgam` (`uv sync --all-extras` includes it). `-
 the older tensor spline, which needs the `ml` extra; its own `--age-df` and `--year-df` only apply
 there. The two models give different rates, so note which one a saved basis came from (`--label`).
 When counts vary more than Poisson, as real experience does, the `hgam` fit estimates by how much. It
-then smooths more and widens its bands to match.
+then smooths more and widens its bands to match. From three years of data on, it also gives each
+calendar year its own effect on the deaths of all ages, so that a bad flu season is not read as a
+change in the trend. The rates it reports are the underlying ones.
 `--bayesian` fits the older Gaussian-process model and needs neither.
 
 ### Inspect per-feature effect shapes (diagnostics)

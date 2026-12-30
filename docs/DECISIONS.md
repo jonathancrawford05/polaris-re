@@ -26160,7 +26160,7 @@ R2-a moves C7-C10 to `analytics/experience_contract.py`: the cell columns and me
 
 ## ADR-275: Slice R2-d, `polaris experience improvement` and the recovery deck fit with `hgam` (ACCEPTED)
 
-**Status:** ACCEPTED 2026-12-29 (proposed the same day). Asked in the working conversation whether they accept this ADR and the changed recovery-deck test in PR #296 (the new truth and the three expected values in `test_agevarying_target_shape`, at the same tolerance), the maintainer answered "Accept both". That was before amendment 1 below, which they accepted separately the same day. No priced result changes: pricing reads a stored scale by version id and never fits (ADR-272, finding 1). A new number reaches pricing only when someone fits, saves and selects a new version.
+**Status:** ACCEPTED 2026-12-29 (proposed the same day). Asked in the working conversation whether they accept this ADR and the changed recovery-deck test in PR #296 (the new truth and the three expected values in `test_agevarying_target_shape`, at the same tolerance), the maintainer answered "Accept both". That was before amendment 1 below, which they accepted separately the same day. No priced result changes: pricing reads a stored scale by version id and never fits (ADR-272, finding 1). A new number reaches pricing only when someone fits, saves and selects a new version. ADR-278 later gave the default fit a random effect for each year.
 
 **Decision.**
 1. `polaris experience improvement` fits with `fit_improvement` (`analytics/experience_hgam.py`), at the sizes the maintainer chose in ADR-273. The surface, the emitted CUSTOM scale and the files keep their format. The summary's "Backend" row names the model that ran: `hgam`, `legacy` or `bayesian`.
@@ -26292,7 +26292,7 @@ The default misses 6 of its bounds:
 
 ## ADR-276: Slice R2-e, projections start from the `hgam` fit, and the dashboard's legacy section goes (ACCEPTED)
 
-**Status:** ACCEPTED 2026-12-30 UTC (proposed 2026-12-29). Asked in the working conversation whether they accept this ADR and the test changes in PR #297 (six deleted, one replaced, four changed, each named in the pull request), the maintainer answered "Accept both". No priced result changes (ADR-272, finding 1).
+**Status:** ACCEPTED 2026-12-30 UTC (proposed 2026-12-29). Asked in the working conversation whether they accept this ADR and the test changes in PR #297 (six deleted, one replaced, four changed, each named in the pull request), the maintainer answered "Accept both". No priced result changes (ADR-272, finding 1). ADR-278 later added a random effect for each year to the fit behind a projection. The last observed year stays the start.
 
 **Pre-registration of the starting rate (committed before the first run; `scripts/gam_projection_anchor.py`).** A projection starts from the fitted improvement of the last observed year, and reads nothing else from the model. That step is at the edge of the data, where a spline is weakest, and ADR-273 averaged it with 14 others. So it is measured alone, for `fit_improvement` as shipped and for the `BayesianTensorMIModel` it replaces.
 - *Data:* the 8 cases of ADR-273, 20 Poisson draws each, seeds not used there.
@@ -26387,3 +26387,121 @@ The older model's error grows to 5 to 20 percentage points and its band holds th
 **The band is not a forecast interval.** It carries the uncertainty of the starting rate, and closes at the long-term rate because that is an assumption. That was so before this change. A projection with a prior on the trend is a separate feature (PRODUCT_DIRECTION, 2026-11-07).
 
 **Not measured:** the amount basis and real data, as in ADR-273.
+
+---
+
+## ADR-277: Slice R2-f, the diligence harness fits with `hgam` (ACCEPTED)
+
+**Status:** ACCEPTED 2026-12-30 UTC (proposed 2026-12-29). Asked in the working conversation whether they accept this ADR and the replaced test in PR #298 (`test_the_projection_is_the_older_models_formula`, which becomes the two tests below), the maintainer answered "Accept both". No priced result changes (ADR-272, finding 1): the harness writes reports, and pricing reads none of them. ADR-278, in the same pull request, gave the fit a random effect for each year.
+
+**Decision.**
+1. `run_diligence` and `scripts/experience_diligence.py` fit with `fit_improvement` by default. `model="legacy"` (`--model legacy`) keeps `TensorMIModel`, with its five committed command lines, until R3.
+2. `--age-k`, `--year-k` and `--duration-k` are `hgam`'s upper limits. The `*_df` and `*_degree` settings belong to `legacy`. A setting that the chosen model would ignore is refused before the data is read.
+3. The report's `fit` block names the model. For `hgam` it holds the formula and the degrees of freedom each smooth used, in place of the spline settings and knots. The schema version stays 1, because nothing changes in a `legacy` report but the added `model`.
+4. The multi-year comparison uses one contrast over the whole window (`ImprovementFit.improvement_between`), so its band is the delta-method band of the window, as before.
+5. `--overdispersion auto` means the same rule: estimate the scale when the dispersion is above 1, and for amounts always. The older report says that scaling "touches the covariance only". That is not so for `hgam`, where the scale also sets how much is smoothed, so its report says that both the surface and the bands differ from a Poisson fit.
+6. The report warns when a smooth uses at least 95% of the freedom its limit allows (ADR-265's rule). It replaces the older warning about a large `year_df`, which was about an unpenalised spline.
+
+**Also here, from the review of PR #297 (the maintainer asked for it on 2026-12-30 UTC).** The projection formula has one source, `project_to_long_term`, now in `analytics/experience_contract.py`, and `BayesianMISurfaceResult.project_improvement` calls it instead of holding a copy. On one fit and 36 combinations of taper, horizon, rate and level, its projections before and after differ by at most 1.4e-17. One thing is stricter: a credible level of 0 or 1 is refused, where the older method returned a band of no width or an infinite one. `NOTABLE_VARIATION` is in the contract too. The test that compared the two copies becomes two: the formula against weights worked out by hand, and the older model's starting rate and error.
+
+**The older model's path is unchanged.** The five committed command lines were run on made-up caches before and after this change, the insured ones with extra variation (dispersion 48 to 70). The reports are the same but for the `model` line and differences in rounding (1e-15 in a mix effect that is zero, and one twelfth digit). `docs/MEASUREMENT_experience_gam_hmd.md` and `..._ilec.md` are re-stamped as `asserted` on that ground, not re-run.
+
+**No new accuracy measurement.** The fit is the one measured in ADR-273 and ADR-275 (amendment 1), and this slice only calls it. Tests run the harness's made-up slowdown, speed-up and constant trend on `hgam` with the assertions written for the older model, unchanged.
+
+**What the real data will show is not known.** The maintainer re-runs the HMD and ILEC reports (`docs/RUNBOOK_experience_data_acquisition.md` §3). They may differ from the committed ones, because `hgam` chooses its flexibility and the older model had it fixed. The committed findings stay as a record of the older model (ADR-272, question 5). Whether new ILEC results are committed is still open.
+
+**Cost.** On made-up data of the ILEC runs' size: 13 seconds for 17,000 cells and 86 for 153,000, with 1 GB of memory, on four cores.
+
+---
+
+## ADR-278: Good and bad years are taken for a trend; a random effect for the year in `fit_improvement` (ACCEPTED)
+
+**Status:** ACCEPTED 2026-12-30 UTC (proposed the same day). Asked in the working conversation "Should I make the random year effect part of hgam's default, in pull request 298?", with the results below, the maintainer answered "Make it the default". It amends ADR-275 (the default of `experience improvement`), ADR-276 (the rate a projection starts from) and ADR-277 (the diligence harness). No priced result changes by itself: pricing reads a stored scale.
+
+**Why it was tested.** The maintainer had the diligence harness run with `hgam` on their own machine (PR #298, `9da602f`; no report committed). On both HMD populations the year smooth used 5.7 and 6.0 of its 6 degrees of freedom, and 13 of 14 with a larger limit, so it follows single years. In a bad year deaths rise at every age at once. The model has no term for that, so it can only read it as a change in trend.
+
+**Pre-registration (committed at `8a22bdb`, before the first run; `scripts/gam_year_effects.py`).** Known underlying improvement; every year gets its own effect on the deaths of all ages; 3 series, 5 sizes of effect, 3 truths, 40 draws each. `fit_improvement` as shipped, against the same with `s(year_effect, bs="re")`, which drops out of the improvement. The bounds and rules are in the script. The central size, 1%, is what the committed ILEC reports show: their standardised A/E strays 0.94% to 1.17% from a straight line or a parabola, where chance gives 0.14%. One sentence of the script's text was corrected after the run and before anything was pushed: it gave a range for HMD that included a figure from another run. The settings, seeds, bounds and rules are as committed before the run.
+
+**Result (2026-12-30 UTC, first and only run; nothing tuned).**
+
+**Parity comparison** — independently produced on both sides: `error`, `coverage`. Closed-form truth, not `mgcv` parity.
+
+120 draws a row, over the three truths. Error (RMS) and band half-width in percentage points of annual improvement; coverage of the 95% band. "Start n" is the average of the last n years, against the truth of the last year.
+
+| series | yearly effect | model | single years | window | start 1 | start 3 | start 5 | year smooth |
+|---|---|---|---|---|---|---|---|---|
+| 30 years, large | none | as shipped | 0.04 / 0.91 / 0.05 | 0.02 / 0.96 / 0.04 | 0.05 / 0.96 / 0.08 | 0.04 / 0.96 / 0.07 | 0.03 / 0.97 / 0.06 | 2.8 of 6 |
+| 30 years, large | none | year effect | 0.04 / 0.92 / 0.06 | 0.02 / 0.96 / 0.04 | 0.05 / 0.96 / 0.08 | 0.04 / 0.96 / 0.08 | 0.03 / 0.97 / 0.06 | 2.8 of 6 |
+| 30 years, large | 0.5% | as shipped | 0.10 / 0.64 / 0.08 | 0.06 / 0.64 / 0.05 | 0.17 / 0.64 / 0.12 | 0.15 / 0.64 / 0.11 | 0.12 / 0.64 / 0.09 | 4.6 of 6 |
+| 30 years, large | 0.5% | year effect | 0.07 / 0.93 / 0.10 | 0.04 / 0.93 / 0.07 | 0.11 / 0.93 / 0.14 | 0.10 / 0.93 / 0.13 | 0.08 / 0.94 / 0.11 | 2.8 of 6 |
+| 30 years, large | 1% | as shipped | 0.20 / 0.40 / 0.09 | 0.11 / 0.37 / 0.06 | 0.34 / 0.35 / 0.15 | 0.30 / 0.35 / 0.14 | 0.23 / 0.38 / 0.11 | 5.4 of 6 |
+| 30 years, large | 1% | year effect | 0.11 / 0.94 / 0.16 | 0.08 / 0.92 / 0.12 | 0.18 / 0.93 / 0.24 | 0.17 / 0.93 / 0.22 | 0.14 / 0.93 / 0.18 | 2.7 of 6 |
+| 30 years, large | 2% | as shipped | 0.39 / 0.27 / 0.12 | 0.21 / 0.25 / 0.08 | 0.69 / 0.23 / 0.20 | 0.62 / 0.22 / 0.18 | 0.47 / 0.24 / 0.15 | 5.6 of 6 |
+| 30 years, large | 2% | year effect | 0.18 / 0.95 / 0.26 | 0.14 / 0.93 / 0.21 | 0.30 / 0.92 / 0.40 | 0.28 / 0.91 / 0.37 | 0.24 / 0.90 / 0.31 | 2.4 of 6 |
+| 30 years, large | 1%, persistent | as shipped | 0.27 / 0.28 / 0.09 | 0.14 / 0.27 / 0.06 | 0.44 / 0.23 / 0.15 | 0.40 / 0.24 / 0.14 | 0.30 / 0.28 / 0.11 | 5.7 of 6 |
+| 30 years, large | 1%, persistent | year effect | 0.19 / 0.74 / 0.17 | 0.13 / 0.65 / 0.12 | 0.33 / 0.75 / 0.27 | 0.30 / 0.74 / 0.25 | 0.24 / 0.74 / 0.20 | 3.6 of 6 |
+| 8 years, large | none | as shipped | 0.14 / 0.95 / 0.27 | 0.11 / 0.96 / 0.21 | 0.16 / 0.96 / 0.32 | 0.14 / 0.85 / 0.21 | 0.29 / 0.63 / 0.18 | 2.3 of 6 |
+| 8 years, large | none | year effect | 0.13 / 0.96 / 0.26 | 0.11 / 0.96 / 0.21 | 0.15 / 0.97 / 0.31 | 0.14 / 0.86 / 0.21 | 0.29 / 0.64 / 0.18 | 2.1 of 6 |
+| 8 years, large | 0.5% | as shipped | 0.56 / 0.65 / 0.40 | 0.24 / 0.69 / 0.24 | 0.60 / 0.60 / 0.48 | 0.27 / 0.62 / 0.24 | 0.34 / 0.47 / 0.19 | 4.2 of 6 |
+| 8 years, large | 0.5% | year effect | 0.22 / 0.92 / 0.38 | 0.21 / 0.86 / 0.31 | 0.30 / 0.86 / 0.47 | 0.25 / 0.78 / 0.31 | 0.34 / 0.58 / 0.24 | 2.0 of 6 |
+| 8 years, large | 1% | as shipped | 1.21 / 0.36 / 0.49 | 0.46 / 0.44 / 0.25 | 1.33 / 0.36 / 0.59 | 0.46 / 0.41 / 0.25 | 0.43 / 0.35 / 0.20 | 5.5 of 6 |
+| 8 years, large | 1% | year effect | 0.36 / 0.89 / 0.54 | 0.36 / 0.83 / 0.46 | 0.44 / 0.86 / 0.67 | 0.40 / 0.79 / 0.46 | 0.42 / 0.62 / 0.36 | 1.6 of 6 |
+| 8 years, large | 2% | as shipped | 2.42 / 0.22 / 0.54 | 0.91 / 0.22 / 0.26 | 2.67 / 0.16 / 0.64 | 0.86 / 0.20 / 0.27 | 0.66 / 0.23 / 0.21 | 5.9 of 6 |
+| 8 years, large | 2% | year effect | 0.62 / 0.83 / 0.83 | 0.63 / 0.78 / 0.74 | 0.75 / 0.78 / 1.00 | 0.67 / 0.71 / 0.74 | 0.58 / 0.68 / 0.61 | 1.4 of 6 |
+| 8 years, large | 1%, persistent | as shipped | 0.82 / 0.44 / 0.46 | 0.46 / 0.49 / 0.25 | 0.85 / 0.49 / 0.56 | 0.46 / 0.51 / 0.25 | 0.43 / 0.33 / 0.19 | 5.2 of 6 |
+| 8 years, large | 1%, persistent | year effect | 0.47 / 0.77 / 0.49 | 0.42 / 0.67 / 0.36 | 0.54 / 0.78 / 0.61 | 0.44 / 0.62 / 0.37 | 0.42 / 0.50 / 0.28 | 2.3 of 6 |
+| 8 years, small | none | as shipped | 0.82 / 0.90 / 1.29 | 0.81 / 0.86 / 1.16 | 0.90 / 0.90 / 1.50 | 0.79 / 0.87 / 1.16 | 0.72 / 0.84 / 1.01 | 1.4 of 6 |
+| 8 years, small | none | year effect | 0.81 / 0.90 / 1.29 | 0.81 / 0.86 / 1.16 | 0.88 / 0.90 / 1.49 | 0.79 / 0.87 / 1.17 | 0.72 / 0.85 / 1.02 | 1.3 of 6 |
+| 8 years, small | 0.5% | as shipped | 0.84 / 0.89 / 1.32 | 0.77 / 0.85 / 1.15 | 1.03 / 0.87 / 1.56 | 0.79 / 0.83 / 1.15 | 0.69 / 0.82 / 0.99 | 1.4 of 6 |
+| 8 years, small | 0.5% | year effect | 0.80 / 0.90 / 1.30 | 0.76 / 0.87 / 1.16 | 0.94 / 0.90 / 1.52 | 0.78 / 0.85 / 1.16 | 0.69 / 0.83 / 1.01 | 1.3 of 6 |
+| 8 years, small | 1% | as shipped | 1.04 / 0.85 / 1.38 | 0.89 / 0.81 / 1.17 | 1.44 / 0.81 / 1.64 | 0.92 / 0.79 / 1.17 | 0.78 / 0.79 / 1.00 | 1.7 of 6 |
+| 8 years, small | 1% | year effect | 0.86 / 0.88 / 1.30 | 0.83 / 0.85 / 1.18 | 1.09 / 0.85 / 1.49 | 0.88 / 0.81 / 1.18 | 0.77 / 0.82 / 1.04 | 1.4 of 6 |
+| 8 years, small | 2% | as shipped | 1.83 / 0.79 / 1.85 | 1.05 / 0.79 / 1.32 | 1.83 / 0.83 / 2.27 | 1.04 / 0.79 / 1.33 | 0.82 / 0.79 / 1.07 | 2.5 of 6 |
+| 8 years, small | 2% | year effect | 0.95 / 0.88 / 1.46 | 0.92 / 0.84 / 1.32 | 1.13 / 0.88 / 1.69 | 0.95 / 0.83 / 1.32 | 0.82 / 0.83 / 1.15 | 1.3 of 6 |
+| 8 years, small | 1%, persistent | as shipped | 0.99 / 0.87 / 1.36 | 0.89 / 0.83 / 1.17 | 1.27 / 0.85 / 1.61 | 0.93 / 0.80 / 1.18 | 0.83 / 0.78 / 1.00 | 1.6 of 6 |
+| 8 years, small | 1%, persistent | year effect | 0.88 / 0.89 / 1.29 | 0.87 / 0.85 / 1.17 | 1.03 / 0.87 / 1.49 | 0.91 / 0.82 / 1.18 | 0.83 / 0.79 / 1.03 | 1.3 of 6 |
+
+**Bounds.** Those the candidate misses, and the shipped model's coverage below the same bound:
+
+- 30 years, large, none: candidate none; shipped none
+- 30 years, large, 0.5%: candidate none; shipped single years 0.64, start 1 0.64, window 0.64
+- 30 years, large, 1%: candidate none; shipped single years 0.40, start 1 0.35, window 0.37
+- 30 years, large, 2%: candidate none; shipped single years 0.27, start 1 0.23, window 0.25
+- 8 years, large, none: candidate none; shipped none
+- 8 years, large, 0.5%: candidate none; shipped single years 0.65, start 1 0.60, window 0.69
+- 8 years, large, 1%: candidate window coverage 0.83; shipped single years 0.36, start 1 0.36, window 0.44
+- 8 years, large, 2%: candidate single years coverage 0.83, start 1 coverage 0.78, window coverage 0.78; shipped single years 0.22, start 1 0.16, window 0.22
+- 8 years, small, none: candidate none; shipped none
+- 8 years, small, 0.5%: candidate none; shipped none
+- 8 years, small, 1%: candidate start 1 coverage 0.85, window coverage 0.85; shipped start 1 0.81, window 0.81
+- 8 years, small, 2%: candidate window coverage 0.84; shipped single years 0.79, start 1 0.83, window 0.79
+
+**Starts.** Worst error of each start, relative to the best start of the same row:
+
+- as shipped: 1 years 4.01, 3 years 1.30, 5 years 2.02
+- year effect: 1 years 1.42, 3 years 1.24, 5 years 2.02
+
+**Reading.**
+- *Rule 1: the reading holds.* Without yearly effects the shipped band holds the truth for 91% and 95% of single years on the large series. At 1% it holds 40% and 36%. The year smooth then uses 5.4 of 6 on 30 years, close to HMD's 5.7 and 6.0.
+- *The rate a projection starts from,* at 1%: off by 0.34 points on 30 years and 1.33 on 8, with a band that holds it 35% of the time. With the year effect: 0.18 and 0.44, and 93% and 86%.
+- *Changes over a window* are hit less, but not spared: off by 0.11 and 0.46 points, with coverage of 37% and 44%. With the year effect 0.08 and 0.36, 92% and 83%.
+- *Without yearly effects* the extra term costs nothing in error or coverage.
+- *Rule 3: recommended.* No fit fails and no bound on error is missed. It misses 7 of the 36 bounds on coverage, all on 8 years, and the shipped model misses each of those by more. The worst are at 2% on 8 years: 78% to 83%.
+- *Rule 4: the last year stays the start.* A 3-year average has a smaller error on short series, but its band holds the truth less often than the last year's, because it lags a slowdown.
+- *Its limit.* When a good or bad year tends to be followed by another, 74% to 78% of single years and starting rates are covered on the large series, against 23% to 49% as shipped. A model cannot tell a run of bad years from a slower trend.
+
+**Cost (not pre-registered).** Time goes from 14 to 20 seconds on 17,000 cells. The recovery deck's largest error is 6e-12. On two years 40 of 120 fits with the term failed, and on three or four none of 240 did, so it needs three.
+
+**Decision.**
+1. `fit_improvement` gives each calendar year a random effect, `s(year_effect, bs="re")`, when the cells hold three years or more. `year_effect=False` leaves it out. So `experience improvement`, its projections, the recovery deck and the diligence harness have it.
+2. The surface and the projections are the underlying improvement, without the year effects. `ImprovementFit.year_effects()` gives them, the harness prints them and says so in a caveat, and the command's summary says whether good and bad years are separate from the trend.
+3. A projection still starts from the last observed year.
+4. The harness does not warn that the year effect uses nearly all its freedom. It has no limit to raise.
+
+**Earlier studies, run again with the new default.** ADR-273's setting D still misses no bound. ADR-276's starting rates miss none without extra variation and at 5 times, and at 20 times the same one (coverage 82%). ADR-275's test of extra variation misses the same bounds, and no error in improvement is larger; in its one missed improvement case, a slowdown at 20 times, coverage goes from 82% to 80%.
+
+**On three and four years** the term helps less: on a large series with effects of 1% the band holds the truth for 78% and 71% of single years, against 48% and 43% without it.
+
+**Next.** The diligence reports are to be run again on the maintainer's machine, since the fit has changed. The dashboard's formula is the user's own (ADR-267) and has no year effect, so its projection still starts from a rate that follows single years. That is a separate question for the maintainer.
+
+**Not tested:** the older models on the same data, amounts, and yearly effects that differ by age, as a heat wave's would.

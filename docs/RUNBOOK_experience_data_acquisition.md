@@ -349,10 +349,14 @@ composes the two into `"2of2"` / `"2of4"` automatically for this vintage.
 ## 3. Run the diligence harness
 
 `scripts/experience_diligence.py` (slice 1, ADR-182) is the fitting harness. It
-loads from the cache, fits the tensor MI surface, and writes a findings report as
+loads from the cache, fits the improvement surface, and writes a findings report as
 JSON plus Markdown. It reads and writes nothing inside the repo tree, emits no
-plots, and carries no timestamp — so re-running over the same cache reproduces the
-same bytes.
+plots, and carries no timestamp, so re-running over the same cache gives the same
+numbers to rounding (`docs/measurements/README.md`).
+
+It fits with `hgam` (ADR-277), an optional extra: run `uv sync --extra hgam` with the
+extras you already use. `--model legacy` fits the older model, which every report in
+`docs/measurements/` came from.
 
 ```bash
 # HMD population — the primary fixture.
@@ -369,7 +373,19 @@ uv run python scripts/experience_diligence.py --source hmd \
 # and adds the A/E-by-year and fitted-vs-SOA sections.
 uv run python scripts/experience_diligence.py --source ilec \
     -o ~/ilec.json --markdown ~/ilec.md
+
+# The same, controlling for policy duration.
+uv run python scripts/experience_diligence.py --source ilec --duration-bands \
+    -o ~/ilec_banded.json --markdown ~/ilec_banded.md
 ```
+
+**Keep these outputs outside the repository.** Whether results from ILEC are committed is the
+maintainer's decision (`DATA_LICENSING.md` §5b, §5d).
+
+If the report says that a smooth uses nearly all the freedom it can have, run it again with a
+larger limit and compare. 30 years of HMD may need it: add `--year-k 15`. ILEC's 8 years allow at
+most `--year-k 8`. A larger `--year-k` or `--age-k` raises that smooth alone. The interaction keeps
+its limits of 12 and 7, and a smaller one lowers it too.
 
 Three things worth knowing before you read the output:
 
@@ -382,8 +398,10 @@ Three things worth knowing before you read the output:
   that reports *no* slowdown is a **successful** run — PLAN §2 named the slowdown
   in advance precisely so the fit could fail to reproduce it. Nothing gets tuned
   until it agrees.
-- **The ILEC run takes a while.** The 12 GB read streams; the fit itself is
-  seconds. If the `ilec/` directory holds more than one file the harness refuses
+- **The ILEC run takes a while.** The 12 GB read streams. The `hgam` fit took 13
+  seconds on 17,000 made-up cells and 86 on 153,000, the sizes of the two ILEC
+  runs, with 1 GB of memory on four cores. The whole ILEC run peaks at 10 to 15 GB,
+  because it also reads and groups the file. If the `ilec/` directory holds more than one file the harness refuses
   to guess — pass `--ilec-file "ILEC_2012_19 - 20240429.txt"`.
 
 Exit status: 0 on a completed run whatever its verdict, **2** if the cache is
