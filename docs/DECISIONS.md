@@ -26411,3 +26411,87 @@ The older model's error grows to 5 to 20 percentage points and its band holds th
 **What the real data will show is not known.** The maintainer re-runs the HMD and ILEC reports (`docs/RUNBOOK_experience_data_acquisition.md` §3). They may differ from the committed ones, because `hgam` chooses its flexibility and the older model had it fixed. The committed findings stay as a record of the older model (ADR-272, question 5). Whether new ILEC results are committed is still open.
 
 **Cost.** On made-up data of the ILEC runs' size: 13 seconds for 17,000 cells and 86 for 153,000, with 1 GB of memory, on four cores.
+
+---
+
+## ADR-278: Good and bad years are taken for a trend; a random effect for the year in `fit_improvement` (PROPOSED)
+
+**Status:** PROPOSED 2026-12-30 UTC. Nothing is changed yet. It would amend ADR-275 (the default of `experience improvement`), ADR-276 (the rate a projection starts from) and ADR-277 (the diligence harness). No priced result changes by itself: pricing reads a stored scale.
+
+**Why it was tested.** The maintainer had the diligence harness run with `hgam` on their own machine (PR #298, `9da602f`; no report committed). On both HMD populations the year smooth used 5.7 and 6.0 of its 6 degrees of freedom, and 13 of 14 with a larger limit, so it follows single years. In a bad year deaths rise at every age at once. The model has no term for that, so it can only read it as a change in trend.
+
+**Pre-registration (committed at `8a22bdb`, before the first run; `scripts/gam_year_effects.py`).** Known underlying improvement; every year gets its own effect on the deaths of all ages; 3 series, 5 sizes of effect, 3 truths, 40 draws each. `fit_improvement` as shipped, against the same with `s(year_effect, bs="re")`, which drops out of the improvement. The bounds and rules are in the script. The central size, 1%, is what the committed ILEC reports show: their standardised A/E strays 0.94% to 1.17% from a straight line or a parabola, where chance gives 0.14%. One sentence of the script's text was corrected after the run and before anything was pushed: it gave a range for HMD that included a figure from another run. The settings, seeds, bounds and rules are as committed before the run.
+
+**Result (2026-12-30 UTC, first and only run; nothing tuned).**
+
+**Parity comparison** — independently produced on both sides: `error`, `coverage`. Closed-form truth, not `mgcv` parity.
+
+120 draws a row, over the three truths. Error (RMS) and band half-width in percentage points of annual improvement; coverage of the 95% band. "Start n" is the average of the last n years, against the truth of the last year.
+
+| series | yearly effect | model | single years | window | start 1 | start 3 | start 5 | year smooth |
+|---|---|---|---|---|---|---|---|---|
+| 30 years, large | none | as shipped | 0.04 / 0.91 / 0.05 | 0.02 / 0.96 / 0.04 | 0.05 / 0.96 / 0.08 | 0.04 / 0.96 / 0.07 | 0.03 / 0.97 / 0.06 | 2.8 of 6 |
+| 30 years, large | none | year effect | 0.04 / 0.92 / 0.06 | 0.02 / 0.96 / 0.04 | 0.05 / 0.96 / 0.08 | 0.04 / 0.96 / 0.08 | 0.03 / 0.97 / 0.06 | 2.8 of 6 |
+| 30 years, large | 0.5% | as shipped | 0.10 / 0.64 / 0.08 | 0.06 / 0.64 / 0.05 | 0.17 / 0.64 / 0.12 | 0.15 / 0.64 / 0.11 | 0.12 / 0.64 / 0.09 | 4.6 of 6 |
+| 30 years, large | 0.5% | year effect | 0.07 / 0.93 / 0.10 | 0.04 / 0.93 / 0.07 | 0.11 / 0.93 / 0.14 | 0.10 / 0.93 / 0.13 | 0.08 / 0.94 / 0.11 | 2.8 of 6 |
+| 30 years, large | 1% | as shipped | 0.20 / 0.40 / 0.09 | 0.11 / 0.37 / 0.06 | 0.34 / 0.35 / 0.15 | 0.30 / 0.35 / 0.14 | 0.23 / 0.38 / 0.11 | 5.4 of 6 |
+| 30 years, large | 1% | year effect | 0.11 / 0.94 / 0.16 | 0.08 / 0.92 / 0.12 | 0.18 / 0.93 / 0.24 | 0.17 / 0.93 / 0.22 | 0.14 / 0.93 / 0.18 | 2.7 of 6 |
+| 30 years, large | 2% | as shipped | 0.39 / 0.27 / 0.12 | 0.21 / 0.25 / 0.08 | 0.69 / 0.23 / 0.20 | 0.62 / 0.22 / 0.18 | 0.47 / 0.24 / 0.15 | 5.6 of 6 |
+| 30 years, large | 2% | year effect | 0.18 / 0.95 / 0.26 | 0.14 / 0.93 / 0.21 | 0.30 / 0.92 / 0.40 | 0.28 / 0.91 / 0.37 | 0.24 / 0.90 / 0.31 | 2.4 of 6 |
+| 30 years, large | 1%, persistent | as shipped | 0.27 / 0.28 / 0.09 | 0.14 / 0.27 / 0.06 | 0.44 / 0.23 / 0.15 | 0.40 / 0.24 / 0.14 | 0.30 / 0.28 / 0.11 | 5.7 of 6 |
+| 30 years, large | 1%, persistent | year effect | 0.19 / 0.74 / 0.17 | 0.13 / 0.65 / 0.12 | 0.33 / 0.75 / 0.27 | 0.30 / 0.74 / 0.25 | 0.24 / 0.74 / 0.20 | 3.6 of 6 |
+| 8 years, large | none | as shipped | 0.14 / 0.95 / 0.27 | 0.11 / 0.96 / 0.21 | 0.16 / 0.96 / 0.32 | 0.14 / 0.85 / 0.21 | 0.29 / 0.63 / 0.18 | 2.3 of 6 |
+| 8 years, large | none | year effect | 0.13 / 0.96 / 0.26 | 0.11 / 0.96 / 0.21 | 0.15 / 0.97 / 0.31 | 0.14 / 0.86 / 0.21 | 0.29 / 0.64 / 0.18 | 2.1 of 6 |
+| 8 years, large | 0.5% | as shipped | 0.56 / 0.65 / 0.40 | 0.24 / 0.69 / 0.24 | 0.60 / 0.60 / 0.48 | 0.27 / 0.62 / 0.24 | 0.34 / 0.47 / 0.19 | 4.2 of 6 |
+| 8 years, large | 0.5% | year effect | 0.22 / 0.92 / 0.38 | 0.21 / 0.86 / 0.31 | 0.30 / 0.86 / 0.47 | 0.25 / 0.78 / 0.31 | 0.34 / 0.58 / 0.24 | 2.0 of 6 |
+| 8 years, large | 1% | as shipped | 1.21 / 0.36 / 0.49 | 0.46 / 0.44 / 0.25 | 1.33 / 0.36 / 0.59 | 0.46 / 0.41 / 0.25 | 0.43 / 0.35 / 0.20 | 5.5 of 6 |
+| 8 years, large | 1% | year effect | 0.36 / 0.89 / 0.54 | 0.36 / 0.83 / 0.46 | 0.44 / 0.86 / 0.67 | 0.40 / 0.79 / 0.46 | 0.42 / 0.62 / 0.36 | 1.6 of 6 |
+| 8 years, large | 2% | as shipped | 2.42 / 0.22 / 0.54 | 0.91 / 0.22 / 0.26 | 2.67 / 0.16 / 0.64 | 0.86 / 0.20 / 0.27 | 0.66 / 0.23 / 0.21 | 5.9 of 6 |
+| 8 years, large | 2% | year effect | 0.62 / 0.83 / 0.83 | 0.63 / 0.78 / 0.74 | 0.75 / 0.78 / 1.00 | 0.67 / 0.71 / 0.74 | 0.58 / 0.68 / 0.61 | 1.4 of 6 |
+| 8 years, large | 1%, persistent | as shipped | 0.82 / 0.44 / 0.46 | 0.46 / 0.49 / 0.25 | 0.85 / 0.49 / 0.56 | 0.46 / 0.51 / 0.25 | 0.43 / 0.33 / 0.19 | 5.2 of 6 |
+| 8 years, large | 1%, persistent | year effect | 0.47 / 0.77 / 0.49 | 0.42 / 0.67 / 0.36 | 0.54 / 0.78 / 0.61 | 0.44 / 0.62 / 0.37 | 0.42 / 0.50 / 0.28 | 2.3 of 6 |
+| 8 years, small | none | as shipped | 0.82 / 0.90 / 1.29 | 0.81 / 0.86 / 1.16 | 0.90 / 0.90 / 1.50 | 0.79 / 0.87 / 1.16 | 0.72 / 0.84 / 1.01 | 1.4 of 6 |
+| 8 years, small | none | year effect | 0.81 / 0.90 / 1.29 | 0.81 / 0.86 / 1.16 | 0.88 / 0.90 / 1.49 | 0.79 / 0.87 / 1.17 | 0.72 / 0.85 / 1.02 | 1.3 of 6 |
+| 8 years, small | 0.5% | as shipped | 0.84 / 0.89 / 1.32 | 0.77 / 0.85 / 1.15 | 1.03 / 0.87 / 1.56 | 0.79 / 0.83 / 1.15 | 0.69 / 0.82 / 0.99 | 1.4 of 6 |
+| 8 years, small | 0.5% | year effect | 0.80 / 0.90 / 1.30 | 0.76 / 0.87 / 1.16 | 0.94 / 0.90 / 1.52 | 0.78 / 0.85 / 1.16 | 0.69 / 0.83 / 1.01 | 1.3 of 6 |
+| 8 years, small | 1% | as shipped | 1.04 / 0.85 / 1.38 | 0.89 / 0.81 / 1.17 | 1.44 / 0.81 / 1.64 | 0.92 / 0.79 / 1.17 | 0.78 / 0.79 / 1.00 | 1.7 of 6 |
+| 8 years, small | 1% | year effect | 0.86 / 0.88 / 1.30 | 0.83 / 0.85 / 1.18 | 1.09 / 0.85 / 1.49 | 0.88 / 0.81 / 1.18 | 0.77 / 0.82 / 1.04 | 1.4 of 6 |
+| 8 years, small | 2% | as shipped | 1.83 / 0.79 / 1.85 | 1.05 / 0.79 / 1.32 | 1.83 / 0.83 / 2.27 | 1.04 / 0.79 / 1.33 | 0.82 / 0.79 / 1.07 | 2.5 of 6 |
+| 8 years, small | 2% | year effect | 0.95 / 0.88 / 1.46 | 0.92 / 0.84 / 1.32 | 1.13 / 0.88 / 1.69 | 0.95 / 0.83 / 1.32 | 0.82 / 0.83 / 1.15 | 1.3 of 6 |
+| 8 years, small | 1%, persistent | as shipped | 0.99 / 0.87 / 1.36 | 0.89 / 0.83 / 1.17 | 1.27 / 0.85 / 1.61 | 0.93 / 0.80 / 1.18 | 0.83 / 0.78 / 1.00 | 1.6 of 6 |
+| 8 years, small | 1%, persistent | year effect | 0.88 / 0.89 / 1.29 | 0.87 / 0.85 / 1.17 | 1.03 / 0.87 / 1.49 | 0.91 / 0.82 / 1.18 | 0.83 / 0.79 / 1.03 | 1.3 of 6 |
+
+**Bounds.** Those the candidate misses, and the shipped model's coverage below the same bound:
+
+- 30 years, large, none: candidate none; shipped none
+- 30 years, large, 0.5%: candidate none; shipped single years 0.64, start 1 0.64, window 0.64
+- 30 years, large, 1%: candidate none; shipped single years 0.40, start 1 0.35, window 0.37
+- 30 years, large, 2%: candidate none; shipped single years 0.27, start 1 0.23, window 0.25
+- 8 years, large, none: candidate none; shipped none
+- 8 years, large, 0.5%: candidate none; shipped single years 0.65, start 1 0.60, window 0.69
+- 8 years, large, 1%: candidate window coverage 0.83; shipped single years 0.36, start 1 0.36, window 0.44
+- 8 years, large, 2%: candidate single years coverage 0.83, start 1 coverage 0.78, window coverage 0.78; shipped single years 0.22, start 1 0.16, window 0.22
+- 8 years, small, none: candidate none; shipped none
+- 8 years, small, 0.5%: candidate none; shipped none
+- 8 years, small, 1%: candidate start 1 coverage 0.85, window coverage 0.85; shipped start 1 0.81, window 0.81
+- 8 years, small, 2%: candidate window coverage 0.84; shipped single years 0.79, start 1 0.83, window 0.79
+
+**Starts.** Worst error of each start, relative to the best start of the same row:
+
+- as shipped: 1 years 4.01, 3 years 1.30, 5 years 2.02
+- year effect: 1 years 1.42, 3 years 1.24, 5 years 2.02
+
+**Reading.**
+- *Rule 1: the reading holds.* Without yearly effects the shipped band holds the truth for 91% and 95% of single years on the large series. At 1% it holds 40% and 36%. The year smooth then uses 5.4 of 6 on 30 years, close to HMD's 5.7 and 6.0.
+- *The rate a projection starts from,* at 1%: off by 0.34 points on 30 years and 1.33 on 8, with a band that holds it 35% of the time. With the year effect: 0.18 and 0.44, and 93% and 86%.
+- *Changes over a window* are hit less, but not spared: off by 0.11 and 0.46 points, with coverage of 37% and 44%. With the year effect 0.08 and 0.36, 92% and 83%.
+- *Without yearly effects* the extra term costs nothing in error or coverage.
+- *Rule 3: recommended.* No fit fails and no bound on error is missed. It misses 7 of the 36 bounds on coverage, all on 8 years, and the shipped model misses each of those by more. The worst are at 2% on 8 years: 78% to 83%.
+- *Rule 4: the last year stays the start.* A 3-year average has a smaller error on short series, but its band holds the truth less often than the last year's, because it lags a slowdown.
+- *Its limit.* When a good or bad year tends to be followed by another, 74% to 78% of single years and starting rates are covered on the large series, against 23% to 49% as shipped. A model cannot tell a run of bad years from a slower trend.
+
+**Cost (not pre-registered).** Time goes from 14 to 20 seconds on 17,000 cells. The recovery deck's largest error is 6e-12. With only two years one of six fits failed, so the term needs a minimum number of years.
+
+**Recommendation.** Make the year effect part of `fit_improvement` by default, for `experience improvement`, its projections and the diligence harness. Keep the last year as the start. Then re-run the reports on the maintainer's machine. The dashboard's formula is the user's own (ADR-267), so its default is a separate question.
+
+**Not tested:** the older models on the same data, amounts, and yearly effects that differ by age, as a heat wave's would.

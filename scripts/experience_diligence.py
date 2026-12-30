@@ -205,7 +205,10 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--age-k", type=int, default=None, help="hgam: age limit (default 20).")
     parser.add_argument(
-        "--year-k", type=int, default=None, help="hgam: calendar-year limit (default 7)."
+        "--year-k",
+        type=int,
+        default=None,
+        help="hgam: calendar-year limit (default 7). A larger one leaves the interaction at 7.",
     )
     parser.add_argument(
         "--duration-k", type=int, default=None, help="hgam: duration limit (default 10)."

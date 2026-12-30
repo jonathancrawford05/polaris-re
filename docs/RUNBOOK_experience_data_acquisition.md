@@ -384,7 +384,8 @@ maintainer's decision (`DATA_LICENSING.md` §5b, §5d).
 
 If the report says that a smooth uses nearly all the freedom it can have, run it again with a
 larger limit and compare. 30 years of HMD may need it: add `--year-k 15`. ILEC's 8 years allow at
-most `--year-k 8`.
+most `--year-k 8`. A larger `--year-k` or `--age-k` raises that smooth alone. The interaction keeps
+its limits of 12 and 7, and a smaller one lowers it too.
 
 Three things worth knowing before you read the output:
 
@@ -399,7 +400,8 @@ Three things worth knowing before you read the output:
   until it agrees.
 - **The ILEC run takes a while.** The 12 GB read streams. The `hgam` fit took 13
   seconds on 17,000 made-up cells and 86 on 153,000, the sizes of the two ILEC
-  runs, with 1 GB of memory on four cores. If the `ilec/` directory holds more than one file the harness refuses
+  runs, with 1 GB of memory on four cores. The whole ILEC run peaks at 10 to 15 GB,
+  because it also reads and groups the file. If the `ilec/` directory holds more than one file the harness refuses
   to guess — pass `--ilec-file "ILEC_2012_19 - 20240429.txt"`.
 
 Exit status: 0 on a completed run whatever its verdict, **2** if the cache is
