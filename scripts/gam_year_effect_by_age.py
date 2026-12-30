@@ -195,7 +195,13 @@ def by_age(default: ImprovementFit, cells: pl.DataFrame, model: str) -> Improvem
     return dataclasses.replace(default, fit=fit, frame=frame, formula=formula)
 
 
-def score(fit: ImprovementFit, truth: np.ndarray, first: int, last: int) -> Scores:
+def score(
+    fit: ImprovementFit,
+    truth: np.ndarray,
+    first: int,
+    last: int,
+    groups: dict[str, slice] = GROUPS,
+) -> Scores:
     """Mean squared error, coverage of the 95% band and mean half-width, by age group. On the log
     scale, where the band is symmetric."""
 
@@ -219,7 +225,7 @@ def score(fit: ImprovementFit, truth: np.ndarray, first: int, last: int) -> Scor
     parts["window"] = tuple(np.hstack(x) for x in zip(*over, strict=True))
     return {
         (group, quantity): tuple(float(x[rows].mean()) for x in parts[quantity])  # type: ignore[misc]
-        for group, rows in GROUPS.items()
+        for group, rows in groups.items()
         for quantity in QUANTITIES
     }
 
