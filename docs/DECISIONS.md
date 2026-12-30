@@ -26390,9 +26390,9 @@ The older model's error grows to 5 to 20 percentage points and its band holds th
 
 ---
 
-## ADR-277: Slice R2-f, the diligence harness fits with `hgam` (PROPOSED)
+## ADR-277: Slice R2-f, the diligence harness fits with `hgam` (ACCEPTED)
 
-**Status:** PROPOSED 2026-12-29. No priced result changes (ADR-272, finding 1): the harness writes reports, and pricing reads none of them.
+**Status:** ACCEPTED 2026-12-30 UTC (proposed 2026-12-29). Asked in the working conversation whether they accept this ADR and the replaced test in PR #298 (`test_the_projection_is_the_older_models_formula`, which becomes the two tests below), the maintainer answered "Accept both". No priced result changes (ADR-272, finding 1): the harness writes reports, and pricing reads none of them.
 
 **Decision.**
 1. `run_diligence` and `scripts/experience_diligence.py` fit with `fit_improvement` by default. `model="legacy"` (`--model legacy`) keeps `TensorMIModel`, with its five committed command lines, until R3.
