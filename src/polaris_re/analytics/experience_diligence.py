@@ -65,6 +65,7 @@ from polaris_re.analytics.experience_gam import (
 )
 from polaris_re.analytics.experience_hgam import (
     YEAR_EFFECT,
+    YEAR_EFFECT_SLOPE,
     ImprovementFit,
     SplineSizes,
     fit_improvement,
@@ -1949,22 +1950,37 @@ def run_diligence(
         if result.overdispersion_applied:
             caveats.append(
                 f"The model's scale was estimated from the data (quasi-Poisson; Pearson "
-                f"dispersion φ = {result.dispersion:.2f}). An estimated scale above 1 widens "
-                f"the bands and also smooths the surface more, so both differ from a "
+                f"dispersion φ = {result.dispersion:.2f}). An estimated scale above 1 usually "
+                f"widens the bands and also smooths the surface more, so both differ from a "
                 f"plain-Poisson fit."
             )
         if result.year_effect:
             smoothness["year_effects"] = {str(y): e for y, e in result.year_effects().items()}
+            changes = ""
+            if result.year_effect_centre is not None:
+                first_age, last_age = result.observed_ages
+                smoothness["year_effect_size_by_age"] = {
+                    str(a): float(
+                        np.sqrt(np.mean(np.square(list(result.year_effects(a).values()))))
+                    )
+                    for a in reference_ages
+                    if first_age <= a <= last_age
+                }
+                changes = (
+                    f" It is given at age {result.year_effect_centre:.0f}, the average at death, "
+                    f"and changes in a straight line with age (`year_effect_size_by_age` is its "
+                    f"root mean square over the years)."
+                )
             caveats.append(
                 "Improvement here is the underlying trend. Each calendar year has its own effect "
                 "on the deaths of all ages (`year_effects`, on the log scale: +0.01 is a year 1% "
-                "worse than the trend), and the rates and bands leave it out. The model cannot "
-                "tell a run of bad years from a slower trend, and over 8 years or fewer the bands "
-                "are somewhat too narrow (ADR-278)."
+                f"worse than the trend), and the rates and bands leave it out.{changes} The model "
+                "cannot tell a run of bad years from a slower trend, and over 8 years or fewer the "
+                "bands are somewhat too narrow (ADR-278, ADR-279)."
             )
         for term in terms:
             # A random effect has no limit to raise.
-            if term.saturated and term.label != YEAR_EFFECT:
+            if term.saturated and term.label not in {YEAR_EFFECT, YEAR_EFFECT_SLOPE}:
                 caveats.append(
                     f"`{term.label}` uses {term.edf:.1f} of the {term.n_coef} degrees of "
                     f"freedom it can have, so its limit, and not the data, may be setting its "

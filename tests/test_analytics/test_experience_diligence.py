@@ -626,6 +626,7 @@ def test_hgam_window_contrast_telescopes_and_carries_the_whole_window_band() -> 
             "calendar_year": np.full(3, float(year)),
             "log_expected": np.zeros(3),
             "year_effect": pl.Series(["2005"] * 3, dtype=result.frame["year_effect"].dtype),
+            "age_slope": (ref - result.year_effect_centre) / 10.0,
         }
         encoded = result.fit.encode(pl.DataFrame(columns))
         return predict_design(result.fit.model, result.fit.term_states, encoded)
@@ -910,12 +911,15 @@ def test_the_report_names_the_model_and_its_own_settings(tmp_path: Path) -> None
         "s(calendar_year)",
         "ti(attained_age,calendar_year)",
         "s(year_effect)",
+        "s(year_effect):age_slope",
     }
     assert list(hgam.fit["year_effects"]) == [str(y) for y in range(1990, 2020)]
-    assert "year_effects" not in legacy.fit
+    assert list(hgam.fit["year_effect_size_by_age"]) == ["55", "65"]
+    assert any("changes in a straight line with age" in c for c in hgam.caveats)
+    assert "year_effects" not in legacy.fit and "year_effect_size_by_age" not in legacy.fit
     assert any("underlying trend" in c for c in hgam.caveats)
     assert not any("underlying trend" in c or "`s(year_effect)`" in c for c in legacy.caveats)
-    assert not any("`s(year_effect)` uses" in c for c in hgam.caveats)
+    assert not any("`s(year_effect)" in c and "uses" in c for c in hgam.caveats)
     assert "year_df" not in hgam.fit and "interior_knots" not in hgam.fit
     assert legacy.fit["year_df"] == 4 and "formula" not in legacy.fit
     # The break in the trend needs all of a limit of 5, and the report says so.
