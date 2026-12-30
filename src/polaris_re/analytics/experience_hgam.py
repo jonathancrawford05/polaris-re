@@ -343,7 +343,7 @@ def project_to_long_term(
         raise PolarisValidationError("long_term_rate is an annual fraction and must be < 1.")
     if not 0.0 < confidence_level < 1.0:
         raise PolarisValidationError("confidence_level must be between 0 and 1.")
-    steps = np.arange(1, horizon_years + 1)
+    steps = np.arange(1, horizon_years + 1, dtype=np.int64)
     weight = _TAPERS[method](np.minimum(steps / convergence_period, 1.0))
     grid = long_term_rate + np.outer(initial_mi - long_term_rate, weight)
     half = NormalDist().inv_cdf(0.5 + confidence_level / 2.0) * np.outer(initial_se, weight)
