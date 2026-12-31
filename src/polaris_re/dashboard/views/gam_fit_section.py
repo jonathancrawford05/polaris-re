@@ -26,7 +26,12 @@ from polaris_re.analytics.experience_contract import (
     NOTABLE_VARIATION,
     project_to_long_term,
 )
-from polaris_re.analytics.experience_hgam import MIN_YEARS_FOR_EFFECT, age_slope, year_factor
+from polaris_re.analytics.experience_hgam import (
+    MIN_YEARS_FOR_EFFECT,
+    YEAR_EFFECT,
+    age_slope,
+    year_factor,
+)
 from polaris_re.core.exceptions import PolarisComputationError, PolarisValidationError
 from polaris_re.gam.cost_model import (
     CostModel,
@@ -56,10 +61,14 @@ FAMILIES = ("poisson", "quasipoisson", "binomial", "gaussian")
 FAMILY_CHOICES = (*FAMILIES, 'binomial(link="cloglog")')
 """What the page offers: the families, plus the cloglog link the R2 sensitivity cell S1 used.
 ``gam()`` takes the family string verbatim, so the link is never dropped."""
-DEFAULT_FORMULA = (
-    'death_count ~ s(attained_age, bs="cr", k=8) + s(calendar_year, bs="cr", k=5) '
-    '+ ti(attained_age, calendar_year, bs="cr") + offset(log_exposure)'
+DEFAULT_SMOOTHS = (
+    's(attained_age, bs="cr", k=8) + s(calendar_year, bs="cr", k=5) '
+    '+ ti(attained_age, calendar_year, bs="cr")'
 )
+YEAR_EFFECT_TERMS = 's(year_effect, bs="re") + s(year_effect, bs="re", by=age_slope)'
+"""Each year's own effect on deaths, and its change with age, as in ``fit_improvement``. Without
+them a good or bad year is read as a trend, and the projection starts from it (ADR-281)."""
+LOG_EXPOSURE = "log_exposure"
 EXPECTED_OFFSET = "log_expected"
 """``ln(central_exposure * q_base)``, added when ``q_base`` is present (ADR-263 decision 4): the
 fitted effects are then A/E multipliers on the static base, as on the older model; without
@@ -73,30 +82,49 @@ AMOUNT_DEFAULT_FAMILY = "quasipoisson"
 ``quasipoisson``; the user can change it."""
 
 
+def _has_year_effect(data: pl.DataFrame) -> bool:
+    """Whether the page added the columns of the year effects. An uploaded column is never an
+    ``Enum``, so one that happens to have the name does not count."""
+    return isinstance(data.schema.get("year_effect"), pl.Enum)
+
+
+def _default_offset(data: pl.DataFrame, basis: str) -> str:
+    """The offset with ``q_base`` in it when that was supplied."""
+    expected, exposure = (
+        (AMOUNT_EXPECTED_OFFSET, AMOUNT_LOG_EXPOSURE)
+        if basis == "amount"
+        else (EXPECTED_OFFSET, LOG_EXPOSURE)
+    )
+    return expected if expected in data.columns else exposure
+
+
 def default_formula(data: pl.DataFrame, basis: str = "count") -> str:
-    """The starting formula: ``offset(log_expected)`` when ``q_base`` was supplied.
+    """The starting formula: ``offset(log_expected)`` when ``q_base`` was supplied, and the year
+    effects when ``data``, from :func:`prepare_frame`, has their columns.
 
     ``basis="amount"`` (ADR-267) models ``death_amount`` with the amount-exposed offsets, which
     carry their own names so a count-basis ``log_exposure`` already in the frame is not reused.
     """
-    if basis == "amount":
-        offset = (
-            AMOUNT_EXPECTED_OFFSET
-            if AMOUNT_EXPECTED_OFFSET in data.columns
-            else AMOUNT_LOG_EXPOSURE
-        )
-        return DEFAULT_FORMULA.replace("death_count", "death_amount").replace(
-            "offset(log_exposure)", f"offset({offset})"
-        )
-    if EXPECTED_OFFSET in data.columns:
-        return DEFAULT_FORMULA.replace("offset(log_exposure)", f"offset({EXPECTED_OFFSET})")
-    return DEFAULT_FORMULA
+    deaths = (AMOUNT_MEASURES if basis == "amount" else COUNT_MEASURES)[1]
+    terms = [DEFAULT_SMOOTHS, f"offset({_default_offset(data, basis)})"]
+    if _has_year_effect(data):
+        terms.insert(1, YEAR_EFFECT_TERMS)
+    return f"{deaths} ~ {' + '.join(terms)}"
 
 
 HELP = (
     'An mgcv formula: s(x, bs="cr"|"tp"|"ps"|"cc", k=) with a numeric or factor by=, '
     's(f, bs="re"), ti(x, z, bs="cr"), te(x, z), factors a, a:b, numeric columns, offset(col). '
     "What hgam has not ported is refused by name."
+)
+
+
+YEAR_EFFECT_CAPTION = (
+    'The page adds two columns for good and bad years. `s(year_effect, bs="re")` gives each '
+    "calendar year its own effect on deaths, so that one bad year is not read as a trend, and the "
+    "`by=age_slope` term lets that effect change with age (`age_slope` is tens of years from the "
+    "average age at death). The improvement and the projection leave both out. Delete the terms to "
+    "fit without them (ADR-281)."
 )
 
 
@@ -152,8 +180,8 @@ def prepare_frame(cells: pl.DataFrame, basis: str = "count") -> pl.DataFrame:
                 (pl.col("amount_exposed") * pl.col("q_base")).log().alias(AMOUNT_EXPECTED_OFFSET)
             )
         return out
-    if "log_exposure" not in out.columns and "central_exposure" in out.columns:
-        out = out.with_columns(pl.col("central_exposure").log().alias("log_exposure"))
+    if LOG_EXPOSURE not in out.columns and "central_exposure" in out.columns:
+        out = out.with_columns(pl.col("central_exposure").log().alias(LOG_EXPOSURE))
     if (
         EXPECTED_OFFSET not in out.columns
         and "q_base" in out.columns
@@ -295,15 +323,21 @@ def render_gam_section(cells: pl.DataFrame, basis: str = "count") -> None:
     elif "log_exposure" in data.columns and "log_exposure" not in cells.columns:
         st.caption("`log_exposure` = ln(`central_exposure`) was added for the offset.")
     start = default_formula(data, basis)
+    # A key for each starting formula, so that an edit made for other data is not kept for data that
+    # lacks its columns.
+    with_q_base = _default_offset(data, basis) in (EXPECTED_OFFSET, AMOUNT_EXPECTED_OFFSET)
     formula = st.text_input(
         "Formula",
         value=start,
         help=HELP,
         key=(
             f"gam_formula_{'amount_' if basis == 'amount' else ''}"
-            f"{'qbase' if start != DEFAULT_FORMULA else 'plain'}"
+            f"{'qbase' if with_q_base else 'plain'}"
+            f"{'' if _has_year_effect(data) else '_no_year_effect'}"
         ),
     )
+    if _has_year_effect(data):
+        st.caption(YEAR_EFFECT_CAPTION)
     c1, c2 = st.columns(2)
     family = c1.selectbox(
         "Family",
@@ -497,7 +531,7 @@ def _show_effects(fit: GamFit, data: pl.DataFrame, engine: Engine) -> None:
             ax.set_ylabel(e.variables[0])
             ax.set_title(f"{engine}: {e.label}")
         else:
-            fig, ax = plt.subplots(figsize=(5, 3))
+            fig, ax = plt.subplots(figsize=(max(5.0, 0.3 * len(e.effect)), 3))
             ax.errorbar(range(len(e.effect)), e.effect, yerr=2 * e.se, fmt="o")
             ax.set_xticks(range(len(e.effect)), e.level_names, rotation=45)
             ax.set_title(f"{engine}: {e.label}")
@@ -543,6 +577,19 @@ def surface_csv(s: ImprovementSurface, mask: MaskedSurface | None = None) -> str
     return buf.getvalue()
 
 
+def year_effect_note(fit: GamFit) -> str:
+    """What the surface, and the projection from it, make of good and bad years."""
+    if YEAR_EFFECT in fit.smooth_labels:
+        return (
+            "Good and bad years are left out: this is the underlying improvement, and a single "
+            "year's deaths can stray from it by that year's effect, shown above."
+        )
+    return (
+        "The formula has no year effect, so a good or bad year counts as improvement here, and the "
+        "projection starts from it (ADR-281)."
+    )
+
+
 def _show_surface(fit: GamFit, data: pl.DataFrame, engine: Engine, basis: str = "count") -> None:
     st.subheader(f"Improvement surface MI_x(y) — engine: {engine}")
     st.warning(
@@ -579,11 +626,13 @@ def _show_surface(fit: GamFit, data: pl.DataFrame, engine: Engine, basis: str = 
     ax.set_title(f"{engine}: where the surface is poorly identified")
     st.pyplot(fig)
     plt.close(fig)
+    held = {k: v for k, v in s.reference.items() if k not in ("year_effect", "age_slope")}
     st.caption(
         "Other covariates held at: "
-        + (", ".join(f"{k} {v}" for k, v in s.reference.items()) or "none")
+        + (", ".join(f"{k} {v}" for k, v in held.items()) or "none")
         + "."
     )
+    st.caption(year_effect_note(fit))
     st.download_button(
         "Download MI surface (CSV, HGAM)",
         data=surface_csv(s, mask),

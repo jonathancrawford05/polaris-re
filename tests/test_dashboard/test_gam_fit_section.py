@@ -643,3 +643,171 @@ def test_deaths_that_vary_more_than_poisson_are_pointed_out(family: str, warned:
     at.run()
     assert not at.exception
     assert any("Choose quasipoisson" in w.value for w in at.warning) == warned
+
+
+# ---------------------------------------------------------------------------
+# ADR-281: year effects in the default formula
+# ---------------------------------------------------------------------------
+
+
+def _year_cells(years: range = range(2012, 2020), bad: dict[int, float] | None = None):  # type: ignore[no-untyped-def]
+    """Deaths without noise: 2% improvement at every age, and years that are worse by ``bad``."""
+    ages = np.arange(40, 91)
+    a, y = (x.ravel() for x in np.meshgrid(ages, np.array(years), indexing="ij"))
+    q_base = 0.004 * np.exp(0.08 * (a - 45.0))
+    shock = np.array([(bad or {}).get(int(v), 0.0) for v in y])
+    deaths = 1.0e6 * q_base * np.exp(-0.02 * (y - years[0]) + shock)
+    return pl.DataFrame(
+        {
+            "attained_age": a,
+            "calendar_year": y,
+            "q_base": q_base,
+            "central_exposure": np.full(a.size, 1.0e6),
+            "death_count": deaths,
+        }
+    )
+
+
+def test_prepare_frame_adds_the_year_effect_columns() -> None:
+    cells = pl.DataFrame(
+        {
+            "attained_age": [50, 60, 70],
+            "calendar_year": [2003.0, 2001.0, 2002.0],
+            "death_count": [1.0, 1.0, 2.0],
+            "central_exposure": [10.0, 10.0, 10.0],
+        }
+    )
+    d = prepare_frame(cells)
+    assert d.schema["year_effect"] == pl.Enum(["2001", "2002", "2003"])
+    assert d["year_effect"].to_list() == ["2003", "2001", "2002"]
+    # Closed form: the average age at death is (50 + 60 + 2 x 70) / 4 = 62.5.
+    np.testing.assert_allclose(d["age_slope"].to_numpy(), [-1.25, -0.25, 0.75], rtol=1e-12)
+
+
+def test_the_default_formula_has_the_year_effects_of_fit_improvement() -> None:
+    from polaris_re.analytics.experience_hgam import fit_improvement
+    from polaris_re.dashboard.views.gam_fit_section import YEAR_EFFECT_TERMS, default_formula
+
+    cells = _year_cells()
+    d = prepare_frame(cells)
+    model = fit_improvement(cells)
+    assert YEAR_EFFECT_TERMS in default_formula(d)
+    assert YEAR_EFFECT_TERMS in model.formula
+    # Deleting them gives the formula the page had before.
+    assert default_formula(d).replace(f"{YEAR_EFFECT_TERMS} + ", "") == (
+        'death_count ~ s(attained_age, bs="cr", k=8) + s(calendar_year, bs="cr", k=5) '
+        '+ ti(attained_age, calendar_year, bs="cr") + offset(log_expected)'
+    )
+    for column in ("year_effect", "age_slope"):
+        assert d[column].equals(model.frame[column])
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        lambda c: c.filter(pl.col("calendar_year") < 2014),
+        lambda c: c.with_columns(year_effect=pl.lit("mine")),
+        lambda c: c.with_columns(age_slope=pl.lit(1.0)),
+        lambda c: c.drop("death_count"),
+        lambda c: c.with_columns(death_count=pl.lit(0.0)),
+        lambda c: c.with_columns(calendar_year=pl.col("calendar_year").cast(pl.String)),
+        lambda c: c.with_columns(
+            attained_age=pl.when(pl.col("attained_age") > 40).then("attained_age")
+        ),
+    ],
+    ids=[
+        "two years",
+        "own year_effect",
+        "own age_slope",
+        "no deaths column",
+        "no deaths",
+        "text years",
+        "null age",
+    ],
+)
+def test_no_year_effects_where_they_cannot_be_added(change) -> None:  # type: ignore[no-untyped-def]
+    from polaris_re.dashboard.views.gam_fit_section import default_formula
+
+    cells = change(_year_cells())
+    d = prepare_frame(cells)
+    added = set(d.columns) - set(cells.columns)
+    assert not added & {"year_effect", "age_slope"}
+    assert "year_effect" not in default_formula(d)
+
+
+@pytest.mark.parametrize("engine", ["gam", "bam"])
+def test_good_and_bad_years_do_not_move_the_start_of_a_projection(engine: str) -> None:
+    """Closed form: improvement is 2% a year at every age, and deaths are 2% above it in one year
+    and 2% below in the next, at every age, with Poisson noise."""
+    from polaris_re.dashboard.views.gam_fit_section import YEAR_EFFECT_TERMS, default_formula
+    from polaris_re.gam.effects import improvement_surface
+
+    cells = _year_cells(bad={y: 0.02 * (-1) ** y for y in range(2012, 2020)})
+    noisy = np.random.default_rng(281).poisson(cells["death_count"].to_numpy()).astype(np.float64)
+    d = prepare_frame(cells.with_columns(death_count=noisy))
+    f = default_formula(d)
+    truth = 1.0 - np.exp(-0.02)
+    miss, held = {}, {}
+    for name, formula in (("with", f), ("without", f.replace(f"{YEAR_EFFECT_TERMS} + ", ""))):
+        fit = run_gam_request(d, formula, "quasipoisson", engine).fit  # type: ignore[arg-type]
+        assert fit is not None and fit.converged
+        s = improvement_surface(fit, d)
+        miss[name] = float(np.abs(s.mi - truth).mean())
+        held[name] = float(np.mean((s.mi_lower <= truth) & (truth <= s.mi_upper)))
+    assert miss["with"] < 0.5 * miss["without"]
+    assert held["with"] == 1.0 and held["without"] < 0.5
+
+
+@pytest.mark.skipif(AppTest is None, reason="streamlit.testing.v1 not available")
+def test_page_says_what_the_year_effects_do_and_lets_the_user_delete_them() -> None:
+    from polaris_re.dashboard.views.gam_fit_section import YEAR_EFFECT_CAPTION, YEAR_EFFECT_TERMS
+
+    at = AppTest.from_file(APP, default_timeout=120)
+    at.run()
+    at.sidebar.radio[0].set_value("Mortality Improvement")
+    at.run()
+    box = at.text_input(key="gam_formula_qbase")
+    assert YEAR_EFFECT_TERMS in box.value
+    assert YEAR_EFFECT_CAPTION in [c.value for c in at.caption]
+    next(b for b in at.button if b.key == "gam_run").click()
+    at.run()
+    assert not at.exception
+    captions = [c.value for c in at.caption]
+    assert any("Good and bad years are left out" in c for c in captions)
+    held = next(c for c in captions if c.startswith("Other covariates held at"))
+    assert "year_effect" not in held and "age_slope" not in held
+    assert any("per unit of age_slope" in c for c in captions)
+
+    edited = box.value.replace(f"{YEAR_EFFECT_TERMS} + ", "")
+    at.text_input(key="gam_formula_qbase").set_value(edited)
+    at.run()
+    assert at.text_input(key="gam_formula_qbase").value == edited
+    next(b for b in at.button if b.key == "gam_run").click()
+    at.run()
+    assert not at.exception
+    assert any("The formula has no year effect" in c.value for c in at.caption)
+    assert any("Forward projection" in s.value for s in at.subheader)
+
+
+@pytest.mark.skipif(AppTest is None, reason="streamlit.testing.v1 not available")
+def test_an_edited_formula_is_not_kept_for_data_without_the_year_effect_columns() -> None:
+    def app() -> None:
+        import streamlit as st
+
+        from polaris_re.dashboard.views.experience_improvement import _sample_cells
+        from polaris_re.dashboard.views.gam_fit_section import render_gam_section
+
+        cells = _sample_cells()
+        if st.checkbox("Two years", key="short"):
+            cells = cells.filter(cells["calendar_year"] < 2014)
+        render_gam_section(cells)
+
+    at = AppTest.from_function(app, default_timeout=60)
+    at.run()
+    box = next(t for t in at.text_input if t.key.startswith("gam_formula"))
+    box.set_value(box.value.replace("k=8", "k=9"))
+    at.checkbox(key="short").check()
+    at.run()
+    assert not at.exception
+    box = next(t for t in at.text_input if t.key.startswith("gam_formula"))
+    assert "k=8" in box.value and "year_effect" not in box.value

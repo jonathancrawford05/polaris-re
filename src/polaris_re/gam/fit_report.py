@@ -53,6 +53,8 @@ class SaturatedTerm:
     label: str
     edf: float
     n_coef: int
+    random_effect: bool = False
+    """``bs="re"``: one coefficient a level, so there is no ``k`` to raise."""
 
     @property
     def ratio(self) -> float:
@@ -61,8 +63,9 @@ class SaturatedTerm:
 
     @property
     def saturated(self) -> bool:
-        """Same rule as ``SmoothSummary.saturated`` (``term_saturation`` drops empty blocks)."""
-        return self.edf >= SATURATION_THRESHOLD * self.n_coef
+        """Same rule as ``SmoothSummary.saturated`` (``term_saturation`` drops empty blocks), but
+        never true of a random effect (ADR-281)."""
+        return not self.random_effect and self.edf >= SATURATION_THRESHOLD * self.n_coef
 
 
 def term_saturation(fit: GamFit) -> list[SaturatedTerm]:
@@ -71,14 +74,15 @@ def term_saturation(fit: GamFit) -> list[SaturatedTerm]:
     Read from the design's term blocks (not ``summary()``) so it also serves a ``bam`` fit.
     """
     out: list[SaturatedTerm] = []
-    for block in fit.design["term_blocks"]:
+    for block, state in zip(fit.design["term_blocks"], fit.term_states, strict=True):
         label = block["label"]
         if label not in fit.smooth_labels or label not in fit.edf_per_term:
             continue
         n_coef = int(block["end"] - block["start"])
         if n_coef <= 0:
             continue
-        out.append(SaturatedTerm(label, float(fit.edf_per_term[label]), n_coef))
+        random_effect = state.term.basis == "re"
+        out.append(SaturatedTerm(label, float(fit.edf_per_term[label]), n_coef, random_effect))
     return out
 
 

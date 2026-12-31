@@ -5,6 +5,8 @@ arithmetic of the pre-registered rules (0.95 x coefficients; 5 x the median band
 constructed inputs, the messages, and one real fit on each side of saturation.
 """
 
+import dataclasses
+
 import numpy as np
 import polars as pl
 import pytest
@@ -210,3 +212,21 @@ def test_fractional_step_does_not_lose_cells_to_float_drift() -> None:
         }
     )
     assert not mask_surface(surf, data).no_exposure.any()
+
+
+def test_a_random_effect_is_never_saturated() -> None:
+    """It has a coefficient a level and no ``k`` to raise (ADR-281)."""
+    rng = np.random.default_rng(4)
+    level = np.repeat(np.arange(8), 200)
+    frame = pl.DataFrame(
+        {
+            "group": [f"g{i}" for i in level],
+            "y": rng.poisson(5.0 * np.exp(0.5 * rng.standard_normal(8)[level])).astype(float),
+        }
+    )
+    fit = gam('y ~ s(group, bs="re")', frame, "poisson")
+    (t,) = term_saturation(fit)
+    assert t.random_effect and t.n_coef == 8
+    assert not t.saturated and saturation_lines(fit) == []
+    assert dataclasses.replace(t, edf=7.9, random_effect=False).saturated
+    assert not dataclasses.replace(t, edf=7.9).saturated

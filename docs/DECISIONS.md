@@ -26782,3 +26782,91 @@ No default of a command, the dashboard, the harness, `polaris benchmark`, the RE
 **Stamps.** The HMD and ILEC readings are re-stamped as `asserted`, not re-run: on made-up caches the five command lines behind them, and the default `hgam` one, give byte-identical JSON and Markdown before and after. The ramp document was re-run (its claims are tests) and is stamped `regenerated`.
 
 **Not done.** `MISurfaceResult`, `BayesianMISurfaceResult`, `HierarchicalMISurfaceResult`, `GAMFitResult` and the module's helper functions carry no warning of their own: nobody gets one without building a model. The cell contract that `experience_gam.py` re-exports (ADR-272, R2-a) is not deprecated, and importing it from there does not warn.
+
+---
+
+## ADR-281: Year effects in the dashboard's default formula (PROPOSED)
+
+**Status:** PROPOSED 2026-12-31 UTC. The maintainer released the work ("Start the dashboard fix"); accepting this record is theirs. It changes the starting formula of the Mortality Improvement page (ADR-263, ADR-267, ADR-268) and the rate that the page's projection starts from (ADR-276). No priced result changes: the page is read-only and nothing on it feeds pricing.
+
+**Context.** The page's formula had no term for a good or bad year, so its improvement surface, and the rate that its projection starts from, followed single years. `fit_improvement` got two random effects for that in ADR-278 and ADR-279, on evidence from its own spline sizes (`k` of 20, 7 and 12 by 7) and from `gam`. The page has smaller splines (8, 5 and 5 by 5), can fit with `bam`, and is also used on amounts, which neither ADR tested. So it was measured on its own.
+
+**What was compared** (`scripts/gam_dashboard_year_effect.py`; settings, seeds, bounds and rules committed at `6223b2f`, one run, 2,400 draws). Made-up deaths with a known improvement, fitted through the page's own functions, with the family that the page tells the user to choose.
+- *today:* the formula before this change.
+- *equal:* with `s(year_effect, bs="re")`, one effect a year on the deaths of all ages.
+- *slope:* with `s(year_effect, bs="re", by=age_slope)` as well, as in `fit_improvement`.
+
+**Result.** **Parity comparison** — independently produced on both sides: `error`, `coverage`. Closed-form truth recovery, not `mgcv` parity.
+
+`gam`, over ages 40 to 90. Error (RMS) in percentage points of annual improvement / coverage of the 95% band / its half-width. 80 draws a row, 40 for a sudden change. The script prints the same by age group.
+
+| series | yearly effect | single years, today | equal | slope | last year, today | equal | slope |
+|---|---|---|---|---|---|---|---|
+| 30 years, large | none | 0.04 / 0.96 / 0.06 | 0.04 / 0.96 / 0.06 | 0.04 / 0.96 / 0.06 | 0.06 / 0.95 / 0.09 | 0.06 / 0.96 / 0.09 | 0.06 / 0.96 / 0.09 |
+| 30 years, large | equal, 1% | 0.12 / 0.55 / 0.08 | 0.09 / 0.93 / 0.13 | 0.09 / 0.93 / 0.13 | 0.21 / 0.43 / 0.13 | 0.16 / 0.87 / 0.20 | 0.16 / 0.87 / 0.20 |
+| 30 years, large | older, 1% | 0.11 / 0.65 / 0.09 | 0.09 / 0.92 / 0.13 | 0.09 / 0.93 / 0.13 | 0.19 / 0.55 / 0.14 | 0.15 / 0.87 / 0.19 | 0.14 / 0.88 / 0.19 |
+| 30 years, large | separate, 1% | 0.10 / 0.69 / 0.09 | 0.09 / 0.89 / 0.13 | 0.08 / 0.94 / 0.12 | 0.16 / 0.64 / 0.14 | 0.15 / 0.84 / 0.19 | 0.13 / 0.90 / 0.18 |
+| 30 years, large | none, sudden change | 0.11 / 0.56 / 0.09 | 0.11 / 0.59 / 0.09 | 0.11 / 0.59 / 0.09 | 0.14 / 0.54 / 0.14 | 0.13 / 0.65 / 0.15 | 0.13 / 0.65 / 0.15 |
+| 30 years, large | equal, 1%, sudden change | 0.16 / 0.41 / 0.09 | 0.16 / 0.79 / 0.22 | 0.16 / 0.79 / 0.22 | 0.27 / 0.36 / 0.15 | 0.24 / 0.80 / 0.35 | 0.24 / 0.80 / 0.35 |
+| 8 years, large | none | 0.13 / 0.96 / 0.22 | 0.12 / 0.96 / 0.23 | 0.12 / 0.97 / 0.23 | 0.16 / 0.95 / 0.29 | 0.16 / 0.95 / 0.30 | 0.15 / 0.96 / 0.30 |
+| 8 years, large | equal, 1% | 0.75 / 0.36 / 0.32 | 0.37 / 0.82 / 0.53 | 0.37 / 0.82 / 0.53 | 1.00 / 0.26 / 0.45 | 0.49 / 0.82 / 0.68 | 0.49 / 0.82 / 0.68 |
+| 8 years, large | older, 1% | 0.63 / 0.46 / 0.35 | 0.34 / 0.85 / 0.51 | 0.33 / 0.85 / 0.51 | 0.85 / 0.40 / 0.50 | 0.46 / 0.82 / 0.66 | 0.44 / 0.83 / 0.66 |
+| 8 years, large | separate, 1% | 0.61 / 0.52 / 0.38 | 0.47 / 0.78 / 0.52 | 0.37 / 0.85 / 0.50 | 0.70 / 0.62 / 0.54 | 0.58 / 0.80 / 0.69 | 0.49 / 0.83 / 0.65 |
+| 8 years, large | none, sudden change | 0.15 / 0.97 / 0.30 | 0.15 / 0.98 / 0.31 | 0.14 / 0.98 / 0.31 | 0.20 / 0.96 / 0.41 | 0.20 / 0.97 / 0.44 | 0.19 / 0.98 / 0.43 |
+| 8 years, large | equal, 1%, sudden change | 0.76 / 0.35 / 0.33 | 0.46 / 0.80 / 0.72 | 0.46 / 0.80 / 0.72 | 1.02 / 0.28 / 0.46 | 0.58 / 0.79 / 0.97 | 0.58 / 0.79 / 0.97 |
+| 8 years, small | none | 0.66 / 0.90 / 1.12 | 0.62 / 0.91 / 1.08 | 0.61 / 0.92 / 1.10 | 0.80 / 0.89 / 1.37 | 0.71 / 0.90 / 1.30 | 0.69 / 0.90 / 1.31 |
+| 8 years, small | equal, 1% | 0.86 / 0.87 / 1.21 | 0.81 / 0.89 / 1.24 | 0.74 / 0.90 / 1.20 | 1.09 / 0.86 / 1.50 | 1.05 / 0.89 / 1.51 | 0.96 / 0.90 / 1.44 |
+| 8 years, small | older, 1% | 0.72 / 0.89 / 1.10 | 0.69 / 0.90 / 1.08 | 0.68 / 0.91 / 1.10 | 0.95 / 0.89 / 1.34 | 0.88 / 0.89 / 1.27 | 0.87 / 0.90 / 1.29 |
+| 8 years, small | separate, 1% | 0.76 / 0.90 / 1.17 | 0.71 / 0.91 / 1.13 | 0.68 / 0.91 / 1.13 | 1.01 / 0.86 / 1.44 | 0.88 / 0.87 / 1.35 | 0.82 / 0.87 / 1.34 |
+| 8 years, small | none, sudden change | 0.79 / 0.83 / 1.20 | 0.78 / 0.83 / 1.21 | 0.73 / 0.83 / 1.20 | 0.85 / 0.80 / 1.51 | 0.82 / 0.81 / 1.50 | 0.79 / 0.80 / 1.45 |
+| 8 years, small | equal, 1%, sudden change | 0.93 / 0.86 / 1.37 | 0.80 / 0.87 / 1.31 | 0.78 / 0.88 / 1.31 | 1.30 / 0.84 / 1.78 | 1.03 / 0.86 / 1.66 | 1.01 / 0.86 / 1.63 |
+| 8 years, amounts | none | 0.19 / 0.97 / 0.34 | 0.18 / 0.98 / 0.36 | 0.17 / 0.98 / 0.36 | 0.25 / 0.99 / 0.46 | 0.24 / 0.99 / 0.49 | 0.23 / 1.00 / 0.48 |
+| 8 years, amounts | equal, 1% | 0.74 / 0.49 / 0.44 | 0.39 / 0.85 / 0.58 | 0.39 / 0.85 / 0.57 | 1.04 / 0.41 / 0.61 | 0.52 / 0.84 / 0.75 | 0.51 / 0.85 / 0.75 |
+| 8 years, amounts | older, 1% | 0.67 / 0.57 / 0.46 | 0.37 / 0.87 / 0.57 | 0.35 / 0.87 / 0.56 | 0.90 / 0.46 / 0.64 | 0.50 / 0.84 / 0.74 | 0.48 / 0.84 / 0.73 |
+| 8 years, amounts | separate, 1% | 0.63 / 0.63 / 0.49 | 0.47 / 0.84 / 0.59 | 0.36 / 0.88 / 0.57 | 0.77 / 0.70 / 0.68 | 0.62 / 0.86 / 0.79 | 0.49 / 0.88 / 0.75 |
+| 8 years, amounts | none, sudden change | 0.23 / 0.95 / 0.42 | 0.22 / 0.96 / 0.44 | 0.21 / 0.97 / 0.43 | 0.31 / 0.97 / 0.57 | 0.31 / 0.98 / 0.60 | 0.28 / 0.98 / 0.59 |
+| 8 years, amounts | equal, 1%, sudden change | 0.78 / 0.47 / 0.46 | 0.49 / 0.80 / 0.74 | 0.49 / 0.81 / 0.74 | 1.07 / 0.34 / 0.64 | 0.63 / 0.77 / 1.01 | 0.62 / 0.79 / 1.00 |
+| 6 years, large | none | 0.19 / 0.94 / 0.34 | 0.19 / 0.96 / 0.34 | 0.19 / 0.96 / 0.34 | 0.24 / 0.95 / 0.41 | 0.24 / 0.96 / 0.42 | 0.23 / 0.96 / 0.41 |
+| 6 years, large | equal, 1% | 1.07 / 0.34 / 0.47 | 0.62 / 0.74 / 0.64 | 0.62 / 0.73 / 0.64 | 1.26 / 0.33 / 0.59 | 0.80 / 0.69 / 0.74 | 0.80 / 0.69 / 0.73 |
+| 6 years, large | older, 1% | 0.92 / 0.49 / 0.55 | 0.57 / 0.75 / 0.66 | 0.53 / 0.77 / 0.66 | 1.05 / 0.53 / 0.70 | 0.71 / 0.73 / 0.79 | 0.66 / 0.75 / 0.78 |
+| 6 years, large | separate, 1% | 0.91 / 0.52 / 0.63 | 0.65 / 0.77 / 0.72 | 0.49 / 0.85 / 0.69 | 1.04 / 0.57 / 0.79 | 0.79 / 0.73 / 0.89 | 0.65 / 0.77 / 0.83 |
+| 6 years, large | none, sudden change | 0.23 / 0.96 / 0.42 | 0.22 / 0.97 / 0.43 | 0.22 / 0.97 / 0.43 | 0.28 / 0.96 / 0.53 | 0.28 / 0.97 / 0.55 | 0.27 / 0.98 / 0.54 |
+| 6 years, large | equal, 1%, sudden change | 1.07 / 0.35 / 0.48 | 0.68 / 0.67 / 0.69 | 0.68 / 0.66 / 0.69 | 1.25 / 0.35 / 0.60 | 0.91 / 0.58 / 0.82 | 0.90 / 0.58 / 0.81 |
+| 5 years, large | none | 0.23 / 0.95 / 0.39 | 0.22 / 0.96 / 0.39 | 0.22 / 0.96 / 0.39 | 0.24 / 0.96 / 0.44 | 0.24 / 0.96 / 0.43 | 0.24 / 0.96 / 0.43 |
+| 5 years, large | equal, 1% | 1.49 / 0.37 / 0.58 | 0.71 / 0.72 / 0.75 | 0.71 / 0.72 / 0.75 | 1.49 / 0.40 / 0.61 | 0.74 / 0.68 / 0.81 | 0.74 / 0.68 / 0.81 |
+| 5 years, large | older, 1% | 1.27 / 0.48 / 0.72 | 0.70 / 0.76 / 0.79 | 0.62 / 0.78 / 0.77 | 1.25 / 0.56 / 0.77 | 0.74 / 0.71 / 0.86 | 0.68 / 0.74 / 0.83 |
+| 5 years, large | separate, 1% | 1.22 / 0.46 / 0.77 | 0.77 / 0.75 / 0.83 | 0.66 / 0.78 / 0.76 | 1.42 / 0.46 / 0.82 | 0.87 / 0.71 / 0.90 | 0.73 / 0.75 / 0.83 |
+| 5 years, large | none, sudden change | 0.29 / 0.96 / 0.48 | 0.28 / 0.96 / 0.49 | 0.28 / 0.96 / 0.49 | 0.33 / 0.97 / 0.54 | 0.33 / 0.97 / 0.56 | 0.33 / 0.97 / 0.56 |
+| 5 years, large | equal, 1%, sudden change | 1.51 / 0.37 / 0.58 | 0.76 / 0.72 / 0.76 | 0.76 / 0.72 / 0.76 | 1.45 / 0.42 / 0.61 | 0.82 / 0.61 / 0.82 | 0.82 / 0.61 / 0.82 |
+
+- *Rule 1, benefit:* met by both. Over the two main series and the three effects of 1%, slope's error is 0.66 times today's and its band holds the truth 37 points more often. For equal it is 0.70 times and 35 points.
+- *Rule 2, harm:* none of 432 cells is worse, for either. Slope never failed where today's formula fits. Equal failed to converge with `bam` on 3 draws of amounts, 2 of which today's formula fits, which breaks the rule for it.
+- *Slope against equal:* no cell worse, error 0.94 times, coverage 2 points higher.
+- *Rule 3:* slope.
+
+**Reading.**
+- *A projection's start.* On 8 years with many deaths and yearly effects of 1%, today's starting rate is off by 0.86 points on average over the three patterns, and its band holds the truth 42% of the time. With slope: 0.48 points and 83%. On 30 years: 0.19 points and 54%, then 0.15 and 88%.
+- *Where there are no yearly effects* the terms cost nothing: error and coverage are the same or slightly better.
+- *Amounts* behave as counts do: 0.91 points and 52%, then 0.50 and 86%.
+- *Short series gain most and stay the weakest.* On 6 and 5 years today's start is off by 1.12 and 1.39 points and slope's by 0.71 and 0.72. But slope's band holds the truth only 74% and 72% of the time, not 95%.
+- *A sudden change on 30 years* is more than the page's five-knot year smooth can follow (ADR-267). Without yearly effects the band holds the truth for 56% of single years today and 59% with slope, so the terms do not make that worse.
+- *`bam`* gives nearly the same: no error differs from `gam`'s by more than 0.08 points, or coverage by more than 7 points, both on amounts.
+- *A user who keeps `poisson`* on overdispersed counts gains as much where there are yearly effects (8 years, many deaths: slope's error is within 0.03 points of the table's, and its coverage within 1 point). The advice to choose `quasipoisson` stays.
+
+**Cost.** Median seconds of a fit on one thread, today and slope: 0.12 and 0.89 on 30 years, 0.08 and 0.17 on 8, and at most 0.1 with `bam`. On made-up policy-level rows with 8 years: `gam` 6 and 7 seconds on 100,000 rows, 14 and 23 on 300,000, where the page switches to `bam`; `bam` 1.6 and 2.2 on a million. One fit each, so an indication. The page's estimate before a run counts the new coefficients.
+
+**Decision.**
+1. The default formula has `s(year_effect, bs="re") + s(year_effect, bs="re", by=age_slope)`, on counts and on amounts. It is still text that the user edits, and deleting the terms gives the earlier formula and the earlier fit.
+2. The page adds both columns to the loaded data, with the functions that `fit_improvement` uses. It adds neither, and leaves the terms out, below three calendar years, when a column of either name was uploaded, or when ages, years or deaths are missing or not numbers.
+3. The surface, the download and the projection are the underlying improvement: neither term is in them. The page says so under the surface. When the user has deleted the terms, it says there that good and bad years count as improvement.
+4. The formula box is kept apart for data with and without the columns, so an edited formula does not follow the user to data that cannot be fitted with it.
+5. A random effect is never reported as saturated (this amends ADR-265). It has one coefficient a level and no `k` to raise. The diligence harness leaves its year effects out of that warning already.
+6. The spline sizes, the families and the engines do not change.
+
+**`fit_improvement` is unchanged.** Its code for the two columns moved into functions that the page shares. On made-up caches the five `--model legacy` command lines behind the committed HMD and ILEC readings, and three default ones, give byte-identical JSON and Markdown before and after. On that ground the two readings are re-stamped as `asserted`.
+
+**Also checked, not pre-registered.**
+- *Three and four years.* The default's year smooth needs five, so with fewer the page refuses the fit and names the `k`, as before. With `k` lowered by hand, 160 fits with the terms all converged, and with yearly effects their error was 0.62 to 0.66 times that without.
+- *Deaths with no noise at all,* such as a formula's output, can make a `quasipoisson` fit fail, because there is no variation to estimate. That was so before (`bam`, and ADR-267 on amounts), and with bad years in such data `gam` now fails too. The built-in sample fits.
+
+**Limits.** Ages 40 to 90. Yearly effects of 1% only, independent from year to year: ADR-278 found that runs of bad years are still read as a trend. No real data: the page writes nothing, and the maintainer can see its effect by running the page on their own cells.

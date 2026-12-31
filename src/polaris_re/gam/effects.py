@@ -167,6 +167,11 @@ def partial_effects(fit: GamFit, data: pl.DataFrame, points: int = 50) -> list[P
                 cols[term.by] = np.ones(n, dtype=np.float64)
             block = predict_term_design(state, cols)
             eff, se = _effect_and_se(fit, index, block, vcov)
+            note = "reference level is 0 by construction"
+            if term.basis == "re":
+                note = "random-effect level deviations (penalised toward 0)"
+                if term.by is not None:
+                    note += f", per unit of {term.by}"
             labels = tuple(":".join(names[j][c[j]] for j in range(len(factors))) for c in combos)
             out.append(
                 PartialEffect(
@@ -177,9 +182,7 @@ def partial_effects(fit: GamFit, data: pl.DataFrame, points: int = 50) -> list[P
                     eff,
                     se,
                     labels,
-                    "reference level is 0 by construction"
-                    if term.basis == "parametric"
-                    else "random-effect level deviations (penalised toward 0)",
+                    note,
                 )
             )
             continue
