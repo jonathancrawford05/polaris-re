@@ -20,7 +20,13 @@ import numpy as np
 import polars as pl
 import streamlit as st  # type: ignore[import-untyped]
 
-from polaris_re.analytics.experience_contract import NOTABLE_VARIATION, project_to_long_term
+from polaris_re.analytics.experience_contract import (
+    AMOUNT_MEASURES,
+    COUNT_MEASURES,
+    NOTABLE_VARIATION,
+    project_to_long_term,
+)
+from polaris_re.analytics.experience_hgam import MIN_YEARS_FOR_EFFECT, age_slope, year_factor
 from polaris_re.core.exceptions import PolarisComputationError, PolarisValidationError
 from polaris_re.gam.cost_model import (
     CostModel,
@@ -106,13 +112,34 @@ class GamRunResult:
     family: str = ""
 
 
+def _with_year_effect(cells: pl.DataFrame, deaths: str) -> pl.DataFrame:
+    """Add ``year_effect`` and ``age_slope``, which the formula's year effects read (ADR-281).
+
+    Unchanged below three calendar years, where no bad year can be told from a trend, when a
+    column of either name was uploaded, and when ages, years or deaths are missing or not numbers.
+    """
+    needed = ("attained_age", "calendar_year", deaths)
+    if {"year_effect", "age_slope"} & set(cells.columns) or not set(needed) <= set(cells.columns):
+        return cells
+    if any(not cells.schema[c].is_numeric() for c in needed):
+        return cells
+    age, year, died = (cells[c].cast(pl.Float64) for c in needed)
+    if not all(np.isfinite(c.to_numpy()).all() for c in (age, year, died)):  # a null is a NaN here
+        return cells
+    if year.n_unique() < MIN_YEARS_FOR_EFFECT or not float(died.sum()) > 0.0:
+        return cells
+    whole = year.cast(pl.Int64)
+    slope, _centre = age_slope(age, died)
+    return cells.with_columns(year_factor(whole if (whole == year).all() else year), slope)
+
+
 def prepare_frame(cells: pl.DataFrame, basis: str = "count") -> pl.DataFrame:
     """Add ``log_exposure`` (and ``log_expected`` when ``q_base`` is present) from
-    ``central_exposure``, so the default formula runs.
+    ``central_exposure``, and the columns of the year effects, so the default formula runs.
 
     ``basis="amount"`` adds ``log_amount_exposed`` / ``log_expected_amount`` from
     ``amount_exposed`` instead (ADR-267)."""
-    out = cells
+    out = _with_year_effect(cells, (AMOUNT_MEASURES if basis == "amount" else COUNT_MEASURES)[1])
     if basis == "amount":
         if AMOUNT_LOG_EXPOSURE not in out.columns and "amount_exposed" in out.columns:
             out = out.with_columns(pl.col("amount_exposed").log().alias(AMOUNT_LOG_EXPOSURE))
