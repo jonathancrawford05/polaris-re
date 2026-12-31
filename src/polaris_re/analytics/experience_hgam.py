@@ -51,8 +51,10 @@ __all__ = [
     "EffectsFit",
     "ImprovementFit",
     "SplineSizes",
+    "age_slope",
     "fit_effects",
     "fit_improvement",
+    "year_factor",
 ]
 
 _OFFSET = "log_expected"
@@ -371,6 +373,21 @@ def _as_factor(column: pl.Series) -> pl.Series:
     return text.cast(pl.Enum(levels))
 
 
+def year_factor(years: pl.Series) -> pl.Series:
+    """``year_effect``: the calendar year as a category, for ``s(year_effect, bs="re")``."""
+    return _as_factor(years).alias("year_effect")
+
+
+def age_slope(ages: pl.Series, deaths: pl.Series) -> tuple[pl.Series, float]:
+    """``age_slope``, tens of years from the average age at death, and that age.
+
+    Centred where the deaths are, so that the two parts of a year's effect are close to
+    independent, as the model takes them to be (ADR-279)."""
+    age = ages.cast(pl.Float64)
+    centre = float((age * deaths).sum()) / float(deaths.sum())
+    return ((age - centre) / 10.0).alias("age_slope"), centre
+
+
 def _checked_cells(cells: pl.DataFrame, basis: str, required: set[str]) -> tuple[str, np.ndarray]:
     """The deaths column of ``basis`` and each cell's expected deaths, or an error."""
     if basis not in {"count", "amount"}:
@@ -547,18 +564,14 @@ def fit_improvement(
     frame, factors = _model_frame(cells, expected)
     year_effect = year_effect and n_years >= MIN_YEARS_FOR_EFFECT
     if year_effect:
-        # Text, so that the model takes it as a category. It is the same at both ends of a contrast,
-        # so it drops out of the improvement.
-        frame = frame.with_columns(year_effect=_as_factor(cells["calendar_year"]))
+        # The same at both ends of a contrast, so it drops out of the improvement.
+        frame = frame.with_columns(year_factor(cells["calendar_year"]))
     sizes = sizes or SplineSizes()
     interaction = _interaction(sizes.interaction, frame) if age_varying else None
     centre = None
     if year_effect and year_effect_by_age and interaction is not None:
-        # Centred where the deaths are, so that the two parts of a year's effect are close to
-        # independent, as the model takes them to be.
-        age = cells["attained_age"].cast(pl.Float64)
-        centre = float((age * cells[deaths]).sum()) / float(cells[deaths].sum())
-        frame = frame.with_columns(age_slope=(age - centre) / 10.0)
+        slope, centre = age_slope(cells["attained_age"], cells[deaths])
+        frame = frame.with_columns(slope)
     formula = _formula(
         deaths,
         [

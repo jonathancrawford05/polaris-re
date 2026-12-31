@@ -192,10 +192,10 @@ where SOA publishes its own expected deaths (see
 | No data files added | ✅ Findings only; the 1x1 files never left the maintainer's machine |
 
 <!-- measurement-provenance
-fingerprint: 5fc4c05eab098494b66bc476c1e45f7102118dcf205cd47877aa7377356d7527
+fingerprint: 80ad3f2d45c08ab3bf21926894e6466ec1cf64fa07953c6702005ca4dcea035a
 generated: 2026-12-31
 producer: scripts/experience_diligence.py
 method: asserted
-head: de2cd3e
-note: not re-run. ADR-280 only adds a deprecation warning, written to stderr; these reports come from --model legacy, whose five command lines gave byte-identical reports before and after on made-up caches
+head: 1ff7191
+note: not re-run. ADR-281 moves two lines of fit_improvement into functions that the dashboard shares, and changes the dashboard; these reports come from --model legacy, whose five command lines gave byte-identical reports before and after on made-up caches
 -->

@@ -126,7 +126,7 @@ The maintainer gave the written go for R2-a to R2-f ("Yes", quoted with its ques
 | R2-d | C1 and C5 | merged 2026-12-30 (PR #296, ADR-275 and its amendment 1 ACCEPTED) |
 | R2-e | C2, C4; C11 and C12 go | merged 2026-12-30 (PR #297, ADR-276 ACCEPTED) |
 | R2-f | C6 | merged 2026-12-30 (PR #298, ADR-277 and ADR-278 ACCEPTED: `fit_improvement` gets a random effect for the year). ADR-279 (ACCEPTED) then lets that effect change in a straight line with age; merged 2026-12-30 (PR #299) |
-| R3 | `DeprecationWarning` on the four older models and on C13 and C15; C11 and C12 went with R2-e | implemented 2026-12-31 (PR #300, ADR-280 ACCEPTED), awaiting merge |
+| R3 | `DeprecationWarning` on the four older models and on C13 and C15; C11 and C12 went with R2-e | merged 2026-12-31 (PR #300, ADR-280 ACCEPTED) |
 
 **R2-b, result (ADR-273).** `fit_improvement` in `analytics/experience_hgam.py` returns an `MISurface`; R2-d is its first caller. On 160 made-up draws with bounds fixed beforehand it is 3.1 to 6.8 times more accurate than `TensorMIModel`. The dashboard's sizes (8 / 5 / `ti` 5, 5) miss the coverage bound in 3 of 8 cases, and 20 / 7 / (12, 7) in none.
 
@@ -138,3 +138,6 @@ The maintainer gave the written go for R2-a to R2-f ("Yes", quoted with its ques
 
 ## 2026-12-31 - R3 IMPLEMENTED (ADR-280, ACCEPTED)
 The older models warn and name their replacement; nothing is removed and no number changes. ADR-280 lists what still uses each one. This is the last of R1 to R3; S4 and S5 are registered and not started. The maintainer accepted ADR-280 on 2026-12-31 UTC ("Accept ADR-280"). Whether and when to remove the models is a separate decision, with no date set. ADR-280 names the two things to settle first: the committed HMD and ILEC reports, which only `TensorMIModel` can repeat, and `--bayesian`, the one fit that needs no optional extra.
+
+## 2026-12-31 - year effects in the page's default formula (ADR-281, ACCEPTED; PR #301)
+R3 merged (PR #300). The maintainer then released this ("Start the dashboard fix"). The default formula gets `fit_improvement`'s two year effects, on counts and amounts, and stays editable. Measured through the page's own functions with bounds committed before the run: error 0.66 times today's, no cell of 432 worse. On 5 and 6 years the band still holds the truth only 72% to 74% of the time. No existing test changes. The maintainer accepted ADR-281 the same day ("Accept ADR-281").
