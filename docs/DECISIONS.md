@@ -26743,9 +26743,9 @@ Rule 4: error over rule 1's cells, against the default: slope 0.70, levelled 0.7
 
 ---
 
-## ADR-280: Slice R3, the older experience models are deprecated (PROPOSED)
+## ADR-280: Slice R3, the older experience models are deprecated (ACCEPTED)
 
-**Status:** PROPOSED 2026-12-31. The go for this slice is the maintainer's: told on 2026-12-30 that two follow-ups were open, a year effect in the dashboard's formula or "Older models: mark them as deprecated", and asked which to start with, they answered "Older models". It does not cover removing anything.
+**Status:** ACCEPTED 2026-12-31 UTC (proposed the same day). Asked in the working conversation "Should I record ADR-280, the deprecation decision, as accepted?", the maintainer answered "Accept ADR-280". The go for this slice is the maintainer's: told on 2026-12-30 that two follow-ups were open, a year effect in the dashboard's formula or "Older models: mark them as deprecated", and asked which to start with, they answered "Older models". It does not cover removing anything.
 
 **Context.** ADR-272 (item 7 of its order) asks for a `DeprecationWarning` on the four older models and on rows C13 to C15, with the replacement named, and for new QUICKSTART examples. R2 has moved every caller to `hgam` (ADR-273 to ADR-279). C11 and C12, the dashboard's older section, went with R2-e.
 
