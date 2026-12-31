@@ -531,7 +531,7 @@ def _show_effects(fit: GamFit, data: pl.DataFrame, engine: Engine) -> None:
             ax.set_ylabel(e.variables[0])
             ax.set_title(f"{engine}: {e.label}")
         else:
-            fig, ax = plt.subplots(figsize=(max(5.0, 0.3 * len(e.effect)), 3))
+            fig, ax = plt.subplots(figsize=(min(max(5.0, 0.3 * len(e.effect)), 15.0), 3))
             ax.errorbar(range(len(e.effect)), e.effect, yerr=2 * e.se, fmt="o")
             ax.set_xticks(range(len(e.effect)), e.level_names, rotation=45)
             ax.set_title(f"{engine}: {e.label}")
@@ -626,7 +626,8 @@ def _show_surface(fit: GamFit, data: pl.DataFrame, engine: Engine, basis: str = 
     ax.set_title(f"{engine}: where the surface is poorly identified")
     st.pyplot(fig)
     plt.close(fig)
-    held = {k: v for k, v in s.reference.items() if k not in ("year_effect", "age_slope")}
+    ours = ("year_effect", "age_slope") if _has_year_effect(data) else ()
+    held = {k: v for k, v in s.reference.items() if k not in ours}
     st.caption(
         "Other covariates held at: "
         + (", ".join(f"{k} {v}" for k, v in held.items()) or "none")
