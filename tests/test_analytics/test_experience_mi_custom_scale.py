@@ -28,6 +28,9 @@ from polaris_re.analytics.experience_gam import (
 )
 from polaris_re.assumptions.improvement import ImprovementScale, MortalityImprovement
 
+# For a test of a deprecated model (ADR-280). pyproject.toml fails any other test that builds one.
+OLDER_MODEL = pytest.mark.filterwarnings("ignore:.*ADR-280:DeprecationWarning")
+
 SEED = 20260722
 
 
@@ -175,6 +178,7 @@ def _constant_mi_cells(mi: float, *, exposure: float = 2.0e6) -> pl.DataFrame:
 
 
 @pytest.mark.filterwarnings("ignore::statsmodels.tools.sm_exceptions.PerfectSeparationWarning")
+@OLDER_MODEL
 def test_end_to_end_fit_project_emit_round_trip():
     """
     A fitted Bayesian surface, projected forward and emitted as a CUSTOM scale,
@@ -195,6 +199,7 @@ def test_end_to_end_fit_project_emit_round_trip():
 
 
 @pytest.mark.filterwarnings("ignore::statsmodels.tools.sm_exceptions.PerfectSeparationWarning")
+@OLDER_MODEL
 def test_end_to_end_recovers_constant_improvement():
     """
     A ~1.5%/yr experience trend, once emitted as a CUSTOM scale, projects mortality

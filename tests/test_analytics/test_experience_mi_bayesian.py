@@ -45,7 +45,8 @@ SEED = 20260722
 # The frequentist cross-check fits a TensorMIModel on deterministic (noiseless)
 # deaths, which statsmodels flags as perfect separation. It is expected here.
 pytestmark = pytest.mark.filterwarnings(
-    "ignore::statsmodels.tools.sm_exceptions.PerfectSeparationWarning"
+    "ignore::statsmodels.tools.sm_exceptions.PerfectSeparationWarning",
+    "ignore:.*ADR-280:DeprecationWarning",  # the subject of this file
 )
 
 

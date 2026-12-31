@@ -46,6 +46,9 @@ from polaris_re.analytics.experience_loaders import (
 from polaris_re.assumptions.mortality import MortalityTable, MortalityTableSource
 from polaris_re.core.exceptions import PolarisComputationError, PolarisValidationError
 
+# For a test of a deprecated model (ADR-280). pyproject.toml fails any other test that builds one.
+OLDER_MODEL = pytest.mark.filterwarnings("ignore:.*ADR-280:DeprecationWarning")
+
 SEED = 20260723
 
 
@@ -500,6 +503,7 @@ def _synthetic_ilec_grid(tmp_path: Path) -> Path:
     return path
 
 
+@OLDER_MODEL
 def test_loaded_ilec_feeds_tensor_mi_surface(tmp_path: Path) -> None:
     path = _synthetic_ilec_grid(tmp_path)
     cells = load_ilec(path, basis="count")

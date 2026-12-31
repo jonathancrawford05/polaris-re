@@ -200,7 +200,8 @@ def build_parser() -> argparse.ArgumentParser:
         help=(
             "hgam (default) chooses its own flexibility, up to --age-k, --year-k and "
             "--duration-k. legacy is the older model, set by the --*-df and --*-degree flags; "
-            "every report committed before ADR-277 used it."
+            "every report committed before ADR-277 used it. It is deprecated (ADR-280): keep it "
+            "for repeating those."
         ),
     )
     parser.add_argument("--age-k", type=int, default=None, help="hgam: age limit (default 20).")

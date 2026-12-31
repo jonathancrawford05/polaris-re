@@ -4034,7 +4034,7 @@ def _choose_model(
     bayesian: bool = False,
 ) -> str:
     """The model to fit. Refuses an unknown ``--model``, two models at once, and a spline flag
-    that the chosen model would ignore."""
+    that the chosen model would ignore. Says so when the choice is a deprecated one."""
     if model not in {None, "hgam", "legacy"}:
         console.print(
             f"[red]Error:[/red] --model must be 'hgam' or 'legacy', got {escape(repr(model))}."
@@ -4053,6 +4053,13 @@ def _choose_model(
     if backend != "hgam" and any(v is not None for v in ks.values()):
         console.print(f"[red]Error:[/red] {' and '.join(ks)} belong to --model hgam.")
         raise typer.Exit(code=1)
+    if backend != "hgam":
+        flag = "--bayesian" if bayesian else "--model legacy"
+        console.print(
+            f"[yellow]Warning:[/yellow] {flag} fits an older model, which is deprecated and may be "
+            "removed in a later version (ADR-280). The default, --model hgam, replaces it. Its "
+            "numbers differ, because it chooses how smooth the fit is."
+        )
     return backend
 
 
@@ -4169,7 +4176,7 @@ def experience_improvement_cmd(
         bool,
         typer.Option(
             "--bayesian/--frequentist",
-            help="Fit the older Bayesian reduced-rank-GP surface (posterior credible "
+            help="Deprecated: fit the older Bayesian reduced-rank-GP surface (posterior credible "
             "bands) instead of --model.",
         ),
     ] = False,
@@ -4177,8 +4184,8 @@ def experience_improvement_cmd(
         str | None,
         typer.Option(
             "--model",
-            help="'hgam' (penalised, REML; the default) or 'legacy' (the older fixed-df "
-            "tensor spline). Not with --bayesian.",
+            help="'hgam' (penalised, REML; the default) or 'legacy' (deprecated: the older "
+            "fixed-df tensor spline). Not with --bayesian.",
             show_default=False,
         ),
     ] = None,
@@ -4268,8 +4275,8 @@ def experience_improvement_cmd(
 
     Reads grouped experience cells, attaches a static select-and-ultimate base
     (Anchor 1), fits the MI surface (by REML with the ``hgam`` package, the ``hgam``
-    extra; ``--model legacy`` for the older tensor spline, ``--bayesian`` for the
-    reduced-rank GP), and emits a data-driven
+    extra; the older ``--model legacy`` tensor spline and ``--bayesian`` reduced-rank
+    GP still work but are deprecated, ADR-280), and emits a data-driven
     ``ImprovementScale.CUSTOM`` mortality-improvement scale — the auditable A4'
     hand-off that plugs straight into ``MortalityImprovement.apply_improvement``
     (``q(Y) = q(base)·Π(1-MI_x(y))``).
@@ -4484,7 +4491,8 @@ def experience_fit_cmd(
         str,
         typer.Option(
             "--model",
-            help="'hgam' (penalised, REML) or 'legacy' (the older fixed-df spline model).",
+            help="'hgam' (penalised, REML) or 'legacy' (deprecated: the older fixed-df "
+            "spline model).",
         ),
     ] = "hgam",
     age_k: Annotated[
@@ -4538,7 +4546,7 @@ def experience_fit_cmd(
     Reads grouped experience cells, attaches a static select-and-ultimate base
     (Anchor 1), and fits ``deaths ~ offset(log[exposure·q_base]) + s(attained_age)
     + s(duration_years) + Σ factors`` by REML with the ``hgam`` package (the
-    ``hgam`` extra; ``--model legacy`` fits the older ``ExperienceGAM``). Renders the
+    ``hgam`` extra; ``--model legacy`` fits the deprecated ``ExperienceGAM``). Renders the
     fitted A/E level, quasi-Poisson dispersion, and each standard feature's
     smooth/categorical contribution to the A/E multiplier surface with a
     confidence band — the diagnostic view an actuary signs off on *before* the

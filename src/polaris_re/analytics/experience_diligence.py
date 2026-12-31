@@ -62,6 +62,7 @@ from polaris_re.analytics.experience_gam import (
     MISurfaceResult,
     TensorMIModel,
     validate_spline_margin,
+    warn_deprecated,
 )
 from polaris_re.analytics.experience_hgam import (
     YEAR_EFFECT,
@@ -1584,6 +1585,12 @@ def run_diligence(
             "duration_df": duration_df,
         },
     )
+    if model == "legacy":
+        warn_deprecated(
+            "model='legacy'",
+            "The default, model='hgam', replaces it. Its rates differ. Keep 'legacy' only to "
+            "repeat a report that was made with it.",
+        )
 
     exposure_col, deaths_col = COUNT_MEASURES if basis == "count" else AMOUNT_MEASURES
     expected_cols = (

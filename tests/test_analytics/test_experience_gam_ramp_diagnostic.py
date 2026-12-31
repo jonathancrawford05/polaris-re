@@ -38,7 +38,8 @@ from polaris_re.analytics.experience_gam import TensorMIModel
 # Large aggregated cells drive the Poisson IRLS to near-perfect prediction on the
 # noiseless fixtures; statsmodels flags that as possible separation. Expected here.
 pytestmark = pytest.mark.filterwarnings(
-    "ignore::statsmodels.tools.sm_exceptions.PerfectSeparationWarning"
+    "ignore::statsmodels.tools.sm_exceptions.PerfectSeparationWarning",
+    "ignore:.*ADR-280:DeprecationWarning",  # the subject of this file
 )
 
 # --------------------------------------------------------------------------- #

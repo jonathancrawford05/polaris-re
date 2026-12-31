@@ -21,6 +21,9 @@ from typer.testing import CliRunner
 from polaris_re.assumptions.improvement import ImprovementScale, MortalityImprovement
 from polaris_re.cli import app
 
+# For a test of a deprecated model (ADR-280). pyproject.toml fails any other test that builds one.
+OLDER_MODEL = pytest.mark.filterwarnings("ignore:.*ADR-280:DeprecationWarning")
+
 runner = CliRunner()
 
 # The frequentist tensor spline perfectly separates on the noise-free synthetic
@@ -113,7 +116,9 @@ def test_frequentist_improvement_recovers_flat_mi_and_emits_scale(tmp_path: Path
     ("flags", "backend"),
     [
         (["--age-k", "6", "--year-k", "4"], "hgam"),
-        (["--model", "legacy", "--age-df", "5", "--year-df", "3"], "legacy"),
+        pytest.param(
+            ["--model", "legacy", "--age-df", "5", "--year-df", "3"], "legacy", marks=OLDER_MODEL
+        ),
     ],
 )
 def test_improvement_uses_hgam_and_still_offers_the_older_model(
@@ -211,6 +216,7 @@ def test_ultimate_rate_override_flows_into_scale(tmp_path: Path) -> None:
 # --------------------------------------------------------------------------- #
 
 
+@OLDER_MODEL
 def test_bayesian_surface_emits_custom_scale(tmp_path: Path) -> None:
     """The Bayesian reduced-rank-GP surface emits a valid CUSTOM scale."""
     exp = tmp_path / "exp.csv"
@@ -227,7 +233,7 @@ def test_bayesian_surface_emits_custom_scale(tmp_path: Path) -> None:
     assert scale.base_year == _BASE_YEAR
 
 
-@pytest.mark.parametrize("flags", [[], ["--bayesian"]])
+@pytest.mark.parametrize("flags", [[], pytest.param(["--bayesian"], marks=OLDER_MODEL)])
 def test_projection_emits_future_grid(tmp_path: Path, flags: list[str]) -> None:
     """``--project-horizon`` emits a scale anchored on the last observed year,
     mean-reverting to ``--long-term-rate`` (the beyond-grid ultimate)."""
@@ -444,6 +450,7 @@ def test_fit_table_attach_path_builds_q_base(tmp_path: Path) -> None:
     assert "A/E" in result.output
 
 
+@OLDER_MODEL
 def test_fit_uses_hgam_and_still_offers_the_older_model(tmp_path: Path) -> None:
     """Both models recover the factor; the summary names the one that ran."""
     exp = tmp_path / "exp.csv"

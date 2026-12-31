@@ -1287,8 +1287,9 @@ The `polaris experience` command group (A4′ epic; ADR-139…153) fits a **data
 interpretable** mortality basis from your own experience and emits a
 `MortalityImprovement` scale the pricing engine consumes directly. It is the auditable
 middle layer between the grouped credibility in `experience_study.py` and the black-box
-XGBoost in `ml_mortality.py`. All commands need the `[ml]` extra (`uv sync --all-extras`
-installs it); the static diagnostic plots also need `[viz]`.
+XGBoost in `ml_mortality.py`. The fits need the `[hgam]` extra (`uv sync --all-extras`
+installs it); the static diagnostic plots also need `[viz]`. The older models, which need `[ml]` or
+nothing, still work but are deprecated (ADR-280).
 
 ### Input — the canonical grouped-cell CSV
 
@@ -1340,15 +1341,17 @@ observed year and not with `--model legacy`. Tuning knobs: `--age-k` / `--year-k
 much of them to use), `--basis {count,amount}`, `--confidence-level`,
 `--age-varying/--no-age-varying`, `--convergence-period`.
 
-The fit needs the optional extra `hgam` (`uv sync --all-extras` includes it). `--model legacy` fits
-the older tensor spline, which needs the `ml` extra; its own `--age-df` and `--year-df` only apply
-there. The two models give different rates, so note which one a saved basis came from (`--label`).
+The fit needs the optional extra `hgam` (`uv sync --all-extras` includes it). The older models are
+deprecated (ADR-280): `--model legacy` fits the tensor spline, which needs the `ml` extra and has its
+own `--age-df` and `--year-df`, and `--bayesian` fits the Gaussian-process model, which needs no
+extra. Both print a warning and give the same numbers as before. The models give different rates, so
+note which one a saved basis came from (`--label`). Bases already saved are not affected.
+
 When counts vary more than Poisson, as real experience does, the `hgam` fit estimates by how much. It
 then smooths more and widens its bands to match. From three years of data on, it also gives each
 calendar year its own effect on the deaths of all ages, so that a bad flu season is not read as a
 change in the trend. That effect can be larger at older ages than at younger ones, or the other way
 round. The rates it reports are the underlying ones.
-`--bayesian` fits the older Gaussian-process model and needs neither.
 
 ### Inspect per-feature effect shapes (diagnostics)
 
@@ -1365,8 +1368,8 @@ long-format CSV (`feature, term_type, x, x_value, multiplier, lower, upper`).
 
 The fit uses the `hgam` package, which is the optional extra `hgam` (`uv sync --all-extras`
 includes it). `--age-k` and `--duration-k` are upper limits on the splines, and the fit decides how
-much of them to use. `--model legacy` fits the older model, which needs the `ml` extra; its own
-`--age-df` and `--duration-df` only apply there.
+much of them to use. `--model legacy` fits the older model, which is deprecated (ADR-280) and needs
+the `ml` extra; its own `--age-df` and `--duration-df` only apply there.
 
 ### Freeze and version a basis
 
@@ -1422,12 +1425,13 @@ import polars as pl
 # Import polaris_re.analytics before assumptions.mortality — analytics primes the
 # core/pipeline import chain in the right order (a known package import-order quirk).
 from polaris_re.analytics import (
-    TensorMIModel,             # frequentist surface (delta-method band)
-    BayesianTensorMIModel,     # reduced-rank GP (credible band) + projection
-    HierarchicalMIModel,       # segment partial pooling (credibility)
-    ExperienceGAM,             # interpretable additive A/E GAM
     attach_base_rate,          # attach the static q_base offset (Anchor 1)
     load_hmd, load_ilec,       # loaders, not data
+)
+from polaris_re.analytics.experience_hgam import (  # needs the [hgam] extra to fit
+    SplineSizes,               # upper limits on the splines
+    fit_effects,               # interpretable additive A/E GAM
+    fit_improvement,           # improvement surface and projection
 )
 from polaris_re.assumptions.mortality import MortalityTable, MortalityTableSource
 
@@ -1438,15 +1442,18 @@ if "q_base" not in cells.columns:
     table = MortalityTable.load(MortalityTableSource.SOA_VBT_2015)
     cells = attach_base_rate(cells, table)
 
-# Frequentist tensor MI surface → emit a MortalityImprovement the engine consumes
-result = TensorMIModel(cells, age_df=6, year_df=4).fit()   # cells to the constructor, fit() takes none
+# Improvement surface → emit a MortalityImprovement the engine consumes
+result = fit_improvement(cells)                            # sizes=SplineSizes.limited(year=5) to limit it
 surface = result.improvement_surface()                     # MI_x(y) grid + delta-method band
 improvement = surface.to_mortality_improvement()           # ImprovementScale.CUSTOM
+result.year_effects()                                      # good and bad years, not in the surface
 
-# Bayesian credible band + CMI/MP-style forward projection (40y → 1% long-term rate)
-bres = BayesianTensorMIModel(cells).fit()
-projection = bres.project_improvement(horizon_years=40, long_term_rate=0.01)
+# The same fit, projected CMI/MP-style (40y → 1% long-term rate)
+projection = result.project_improvement(horizon_years=40, long_term_rate=0.01)
 projected_scale = projection.to_mortality_improvement()    # band narrows to the long-term rate
+
+# A/E multipliers by age, duration and factor, with bands
+effects = fit_effects(cells).all_effects()
 
 # The emitted scale plugs into any AssumptionSet / projection exactly like a built-in scale.
 ```
@@ -1456,6 +1463,17 @@ by-count cells; `fetch_hmd` is a fetch-and-cache helper) and insured grouped fil
 `load_ilec(path, basis="both")`. Neither ships data — you supply the cached/licensed file. The
 recovery-identity validation deck runs headless via `polaris benchmark --pack experience`, and needs
 the `hgam` extra, as does the default full pack.
+
+**Moving off the older models.** Building one of them emits a `DeprecationWarning` that names its
+replacement (ADR-280). They still work and give the same numbers; nothing has been removed.
+
+| deprecated | use instead | what differs |
+|---|---|---|
+| `ExperienceGAM(cells).fit()` | `fit_effects(cells)` | it chooses how smooth each effect is, up to a limit; `all_effects()` has the same columns |
+| `TensorMIModel(cells).fit()` | `fit_improvement(cells)` | the same, and each calendar year gets its own effect, which the surface leaves out |
+| `BayesianTensorMIModel(cells).fit()` | `fit_improvement(cells)` | as above; the projection has the same formula; pass `confidence_level` for `credible_level` |
+| `HierarchicalMIModel` | nothing here | `segment` enters `fit_improvement` as an ordinary factor; to pool segments, use the `hgam` package directly with `s(segment, bs="re") + s(segment, bs="re", by=year)`, `year` centred. There is no credibility table |
+| `GAMFitResult.export_to_mortality_csv` | nothing here | multiply your base rates by the attained-age multipliers of `all_effects()` |
 
 ### Static diagnostic plots (`[viz]` extra)
 

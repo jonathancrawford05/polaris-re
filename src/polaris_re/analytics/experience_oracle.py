@@ -37,7 +37,8 @@ seed (never the wall clock — ADR-074). Poisson noise makes the fit an ordinary
 interior MLE (rather than the noiseless exact fit of the Slice-4c-2 recovery deck),
 which is the more representative thing to cross-check against ``mgcv``.
 
-ADR-151.
+ADR-151. **Deprecated (ADR-280)** together with ``TensorMIModel``, the only model it checks. The
+``hgam`` package carries its own comparison with ``mgcv``.
 """
 
 from dataclasses import dataclass, field
@@ -45,7 +46,7 @@ from dataclasses import dataclass, field
 import numpy as np
 import polars as pl
 
-from polaris_re.analytics.experience_gam import TensorMIModel
+from polaris_re.analytics.experience_gam import TensorMIModel, warn_deprecated
 
 __all__ = [
     "OracleCase",
@@ -181,7 +182,15 @@ def build_oracle_case(*, age_varying: bool = True, seed: int = _DEFAULT_SEED) ->
     Returns:
         An :class:`OracleCase` ready for :func:`poisson_score_infinity_norm` and
         :func:`fit_mgcv_coefficients`.
+
+    .. deprecated:: ADR-280
+        It checks ``TensorMIModel``, which is deprecated.
     """
+    warn_deprecated(
+        "build_oracle_case",
+        "It checks TensorMIModel alone, which is deprecated too. The hgam package, which "
+        "replaces that model, carries its own comparison with mgcv.",
+    )
     cells = _synthetic_cells(seed)
     result = TensorMIModel(
         cells,
