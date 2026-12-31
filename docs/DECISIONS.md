@@ -26785,9 +26785,9 @@ No default of a command, the dashboard, the harness, `polaris benchmark`, the RE
 
 ---
 
-## ADR-281: Year effects in the dashboard's default formula (PROPOSED)
+## ADR-281: Year effects in the dashboard's default formula (ACCEPTED)
 
-**Status:** PROPOSED 2026-12-31 UTC. The maintainer released the work ("Start the dashboard fix"); accepting this record is theirs. It changes the starting formula of the Mortality Improvement page (ADR-263, ADR-267, ADR-268) and the rate that the page's projection starts from (ADR-276). No priced result changes: the page is read-only and nothing on it feeds pricing.
+**Status:** ACCEPTED 2026-12-31 UTC (proposed the same day). The maintainer released the work ("Start the dashboard fix"). Asked in the working conversation "Do you accept ADR-281 for Add a year effect to Polaris-re's dashboard formula?", with the gain on 8 years, the coverage on 5 and 6 years and the fit time in front of them, they answered "Accept ADR-281". It changes the starting formula of the Mortality Improvement page (ADR-263, ADR-267, ADR-268) and the rate that the page's projection starts from (ADR-276). No priced result changes: the page is read-only and nothing on it feeds pricing.
 
 **Context.** The page's formula had no term for a good or bad year, so its improvement surface, and the rate that its projection starts from, followed single years. `fit_improvement` got two random effects for that in ADR-278 and ADR-279, on evidence from its own spline sizes (`k` of 20, 7 and 12 by 7) and from `gam`. The page has smaller splines (8, 5 and 5 by 5), can fit with `bam`, and is also used on amounts, which neither ADR tested. So it was measured on its own.
 
