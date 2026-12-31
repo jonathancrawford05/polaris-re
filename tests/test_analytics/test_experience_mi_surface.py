@@ -39,7 +39,8 @@ SEED = 20260722
 # Deterministic recovery gives a perfect GLM fit; statsmodels flags that as
 # perfect separation. It is expected here and does not indicate a problem.
 pytestmark = pytest.mark.filterwarnings(
-    "ignore::statsmodels.tools.sm_exceptions.PerfectSeparationWarning"
+    "ignore::statsmodels.tools.sm_exceptions.PerfectSeparationWarning",
+    "ignore:.*ADR-280:DeprecationWarning",  # the subject of this file
 )
 
 

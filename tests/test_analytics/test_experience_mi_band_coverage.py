@@ -15,6 +15,9 @@ import pytest
 
 from polaris_re.analytics.experience_gam import TensorMIModel, mi_surface_from_design
 
+# The subject of this file is deprecated.
+pytestmark = pytest.mark.filterwarnings("ignore:.*ADR-280:DeprecationWarning")
+
 _AGES = np.arange(25, 96, dtype=np.int64)
 _YEARS = np.arange(2012, 2020, dtype=np.int64)
 _EXPOSURE = 6.0e4

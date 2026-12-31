@@ -391,7 +391,16 @@ rule**: the calendar gradient is attributed to improvement and the issue-year te
 zero, with an optional `underwriting_era` factor as the escape hatch for a known UW change. (4)
 Duration enters twice — as the base offset and (optionally) a shrunk residual smoother.
 
-**Model tiers (staged, de-risked).**
+**The models in use: `analytics/experience_hgam.py`** (ADR-272 to ADR-279). `fit_effects` gives the
+A/E multipliers by feature, and `fit_improvement` the surface `MI_x(y)` and its projection. Both fit
+by REML with the `hgam` package, so the penalty and not a fixed df decides how smooth they are.
+`fit_improvement` also has a random effect for each calendar year, which can change with age and is
+left out of the surface. The commands, the dashboard, the recovery deck and the diligence harness
+use these. `hgam` is an optional extra, imported on the first fit.
+
+**The older models, deprecated (ADR-280).** Building one emits a `DeprecationWarning` that names its
+replacement. They still work, unchanged, for `--model legacy`, `--bayesian` and repeating the
+committed HMD and ILEC reports.
 - **`ExperienceGAM`** (ADR-139) — the Slice-1 interpretable additive A/E GAM on statsmodels
   `GLM` + `patsy` B-splines (regression splines, fixed df): `s(attained_age)+s(duration)+Σ f_k(z_k)`,
   Poisson with default-on quasi-Poisson dispersion on the by-amount basis. Exposes per-feature
@@ -444,7 +453,7 @@ reviewer sees the uncertainty before freezing a basis.
   through the real `load_ilec`, and the refit surface is checked against the injected target
   (residual < 3e-12). Wired into `run_full_validation_pack()` and `polaris benchmark --pack experience`
   via `ValidationCategory.EXPERIENCE_IMPROVEMENT`.
-- `analytics/experience_oracle.py` (ADR-151) — a dev-only `mgcv`-via-`rpy2` cross-check verifiable
+- `analytics/experience_oracle.py` (ADR-151; deprecated with `TensorMIModel`, ADR-280) — a dev-only `mgcv`-via-`rpy2` cross-check verifiable
   **without R present** (`poisson_score_infinity_norm` proves the shipped design sits at the MLE);
   the R comparison is `@pytest.mark.slow` and skips absent `rpy2`/R/`mgcv` (Anchor 5). Not
   re-exported from `analytics/__init__.py` (keeps `rpy2` off every import path).

@@ -31,6 +31,9 @@ from polaris_re.core.exceptions import PolarisComputationError, PolarisValidatio
 from polaris_re.core.policy import Sex, SmokerStatus
 from polaris_re.utils.table_io import load_mortality_csv
 
+# The subject of this file is deprecated.
+pytestmark = pytest.mark.filterwarnings("ignore:.*ADR-280:DeprecationWarning")
+
 SEED = 20260721
 
 

@@ -24,6 +24,9 @@ from polaris_re.analytics.experience_hgam import (
 )
 from polaris_re.core.exceptions import PolarisComputationError, PolarisValidationError
 
+# For a test of a deprecated model (ADR-280). pyproject.toml fails any other test that builds one.
+OLDER_MODEL = pytest.mark.filterwarnings("ignore:.*ADR-280:DeprecationWarning")
+
 AGES = np.arange(45, 66)
 YEARS = np.arange(2008, 2018)
 SMALL = SplineSizes(age=6, year=4, interaction=(4, 4), duration=4)
@@ -233,6 +236,7 @@ def test_effects_recover_known_multipliers() -> None:
     assert band[0] == 0.0 and band[3] == 0.0 and band[1] > 0.0 and band[2] > 0.0
 
 
+@OLDER_MODEL
 def test_effects_match_the_older_models_layout() -> None:
     cells = _effect_cells()
     old, new = ExperienceGAM(cells).fit().all_effects(), fit_effects(cells).all_effects()
@@ -461,6 +465,7 @@ def test_the_projection_follows_its_closed_form(method: str, weights: list[float
 
 
 @pytest.mark.parametrize("method", ["cosine", "linear", "immediate"])
+@OLDER_MODEL
 def test_the_older_model_projects_from_its_last_step_and_its_error(method: str) -> None:
     """The formula is shared. What the older model adds is the starting rate and its error."""
     fit = BayesianTensorMIModel(_cells()).fit()

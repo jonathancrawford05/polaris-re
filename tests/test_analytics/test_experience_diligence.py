@@ -50,6 +50,9 @@ from polaris_re.analytics.experience_diligence import (
 from polaris_re.analytics.experience_gam import TensorMIModel
 from polaris_re.core.exceptions import PolarisValidationError
 
+# For a test of a deprecated model (ADR-280). pyproject.toml fails any other test that builds one.
+OLDER_MODEL = pytest.mark.filterwarnings("ignore:.*ADR-280:DeprecationWarning")
+
 # Deterministic deaths give a perfect GLM fit; statsmodels flags that as perfect
 # separation. Expected here, and not a problem.
 pytestmark = pytest.mark.filterwarnings(
@@ -57,7 +60,9 @@ pytestmark = pytest.mark.filterwarnings(
 )
 
 BOTH_MODELS = pytest.mark.parametrize(
-    "model", [{}, {"model": "legacy", "year_df": 3}], ids=["hgam", "legacy"]
+    "model",
+    [{}, pytest.param({"model": "legacy", "year_df": 3}, marks=OLDER_MODEL)],
+    ids=["hgam", "legacy"],
 )
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -333,6 +338,7 @@ def test_empirical_base_is_the_pooled_crude_rate() -> None:
     assert base.keys == ("attained_age",)
 
 
+@OLDER_MODEL
 def test_empirical_base_is_constant_across_calendar_years() -> None:
     """Anchor 1: the offset must be static, so the calendar gradient is improvement
     rather than residual-vs-assumed improvement. Asserted behaviourally — the
@@ -359,6 +365,7 @@ def test_empirical_base_drops_zero_death_strata_and_reports_the_share() -> None:
     assert base.dropped_exposure_share == pytest.approx(1000.0 / 3000.0)
 
 
+@OLDER_MODEL
 def test_empirical_base_drops_zero_exposure_cells_inside_healthy_strata() -> None:
     """The shape real ILEC data has and no synthetic fixture did.
 
@@ -483,6 +490,7 @@ def test_empirical_base_all_zero_deaths_raises() -> None:
         attach_empirical_base(cells, exposure_col="central_exposure", deaths_col="death_count")
 
 
+@OLDER_MODEL
 def test_fitted_mi_is_invariant_to_the_base_choice() -> None:
     """The claim that lets the harness use a data-derived offset instead of a
     table it cannot ship: MI is a calendar contrast, so any *static* base cancels.
@@ -555,6 +563,7 @@ def test_verdict_tests_both_directions_strictly(delta, expected, n_slower) -> No
     assert _verdict(delta) == (expected, n_slower)
 
 
+@OLDER_MODEL
 def test_window_contrast_telescopes_to_the_annual_grid(tmp_path: Path) -> None:
     """The window band is exact, not a rescaled per-year one.
 
@@ -815,6 +824,7 @@ def test_reference_ages_outside_the_data_are_reported_as_dropped(tmp_path: Path)
     assert any("[45, 75, 85]" in caveat for caveat in report.caveats)
 
 
+@OLDER_MODEL
 def test_overdispersion_widens_the_bands_without_moving_the_surface(tmp_path: Path) -> None:
     """The defect the first real HMD run exposed: φ = 21.8 with plain-Poisson
     covariance understates every band by √φ = 4.7x, and the bands are what a
@@ -855,6 +865,7 @@ def test_overdispersion_widens_the_bands_without_moving_the_surface(tmp_path: Pa
     np.testing.assert_allclose(log_width(b) / log_width(a), np.sqrt(plain.dispersion), rtol=1e-8)
 
 
+@OLDER_MODEL
 def test_auto_overdispersion_applies_and_says_so(tmp_path: Path) -> None:
     """`overdispersion="auto"` must scale on real-looking data and report it."""
     _write_hmd_cache(tmp_path, "USA", _constant_mi(0.012))
@@ -896,6 +907,7 @@ def test_a_setting_of_the_other_model_is_refused_before_the_data_is_read(
         run_diligence(source="hmd", cache_dir=tmp_path, **kwargs)
 
 
+@OLDER_MODEL
 def test_the_report_names_the_model_and_its_own_settings(tmp_path: Path) -> None:
     _write_hmd_cache(tmp_path, "USA", _slowing_mi(0.020, 0.005))
     kwargs = dict(source="hmd", cache_dir=tmp_path, min_age=50, max_age=70, max_year=2019)
@@ -926,6 +938,7 @@ def test_the_report_names_the_model_and_its_own_settings(tmp_path: Path) -> None
     assert any("`s(calendar_year)` uses" in c and "--year-k" in c for c in hgam.caveats)
 
 
+@OLDER_MODEL
 def test_an_estimated_scale_is_reported_without_the_older_models_claim(tmp_path: Path) -> None:
     """On ``hgam`` the scale also moves the surface, so "covariance only" would be false."""
     _write_ilec_cache(tmp_path, actual_mi=0.010, soa_mi=0.010)
@@ -947,6 +960,7 @@ def test_an_estimated_scale_is_reported_without_the_older_models_claim(tmp_path:
     assert not run_diligence(**kwargs, overdispersion="off").fit["overdispersion_applied"]
 
 
+@OLDER_MODEL
 def test_a_short_window_with_a_flexible_year_spline_is_flagged(tmp_path: Path) -> None:
     """The ILEC 2012-2019 defect: year_df=4 over 8 years bends at the boundary and
     spikes the terminal year. The report must say so rather than let a reader quote
@@ -1013,6 +1027,7 @@ def test_an_invalid_spline_margin_is_a_sentence_not_a_traceback(
         )
 
 
+@OLDER_MODEL
 def test_a_linear_year_margin_is_accepted_where_the_old_floor_refused_it(
     tmp_path: Path,
 ) -> None:

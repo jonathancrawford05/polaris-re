@@ -26740,3 +26740,45 @@ Rule 4: error over rule 1's cells, against the default: slope 0.70, levelled 0.7
 **Next.** The diligence reports are to be run again on the maintainer's machine before the merge, since the fit has changed.
 
 **Limits.** Ages 40 to 90 and counts only. The patterns by age are made up, and the one for older ages was chosen to look like HMD's. Effects that last over several years, or follow a cohort, are not tested, nor is an effect of duration. The extra variation is independent from cell to cell. Only the real data can say which pattern holds.
+
+---
+
+## ADR-280: Slice R3, the older experience models are deprecated (ACCEPTED)
+
+**Status:** ACCEPTED 2026-12-31 UTC (proposed the same day). Asked in the working conversation "Should I record ADR-280, the deprecation decision, as accepted?", the maintainer answered "Accept ADR-280". The go for this slice is the maintainer's: told on 2026-12-30 that two follow-ups were open, a year effect in the dashboard's formula or "Older models: mark them as deprecated", and asked which to start with, they answered "Older models". It does not cover removing anything.
+
+**Context.** ADR-272 (item 7 of its order) asks for a `DeprecationWarning` on the four older models and on rows C13 to C15, with the replacement named, and for new QUICKSTART examples. R2 has moved every caller to `hgam` (ADR-273 to ADR-279). C11 and C12, the dashboard's older section, went with R2-e.
+
+**What still uses each one,** read at `de2cd3e`.
+
+| deprecated | replacement | still used by |
+|---|---|---|
+| `ExperienceGAM` | `fit_effects` | `polaris experience fit --model legacy`; two study scripts (`gam_effect_sizes.py`, `gam_extra_variation.py`) |
+| `TensorMIModel` | `fit_improvement` | `polaris experience improvement --model legacy`; the diligence harness with `--model legacy`, which the five committed HMD and ILEC reports need; the R check below; two study scripts (`gam_improvement_sizes.py`, `gam_extra_variation.py`); the ramp measurement (`MEASUREMENT_gam_ramp_mechanism.md`), whose claims are tests |
+| `BayesianTensorMIModel` | `fit_improvement`, projection included | `polaris experience improvement --bayesian`; `HierarchicalMIModel`; one study script (`gam_projection_anchor.py`) |
+| `HierarchicalMIModel` (C14) | none | its own tests |
+| `build_oracle_case` in `experience_oracle.py` (C13) | none needed: it checks only `TensorMIModel`, and `hgam` is compared with `mgcv` in its own repository | its own tests |
+| `GAMFitResult.export_to_mortality_csv` (C15) | none | its own tests |
+
+No default of a command, the dashboard, the harness, `polaris benchmark`, the REST API, the MCP server or a notebook uses any of them.
+
+**Decision.**
+1. Building one of the four models, or calling one of the other two, emits a `DeprecationWarning`. It names the replacement and says what differs, and points at the caller's line. `HierarchicalMIModel` warns once, not again for the Bayesian surface inside it.
+2. Python hides a `DeprecationWarning` that a library's own code causes, so a user of a command would never see one. `--model legacy` and `--bayesian` therefore also print a warning on the console, as the older config schema does, and their help says "deprecated". `run_diligence(model="legacy")` warns its own caller, so the harness script shows it on stderr. The reports do not change.
+3. Nothing is removed and no date is set. Removal is a separate decision of the maintainer.
+4. In the test suite the warning is an error (`filterwarnings` in `pyproject.toml`), except in tests that are marked as being about an older model. So no default can go back to one unnoticed.
+5. QUICKSTART's Python examples use `fit_improvement` and `fit_effects`, with a table for moving over. ARCHITECTURE puts the models in use first.
+
+**No number changes.** On one made-up data set, on counts and on amounts, all four models, the projection, the segment effects, the exported table and the R check's design give the same results to the last bit before and after.
+
+**No use blocks this, but two should be settled before a removal.**
+- *The committed reports.* `hgam` gives different rates, so without `TensorMIModel` nobody can repeat the five HMD and ILEC reports or tell whether a change moved them.
+- *An install without `hgam`.* `--bayesian` is the only improvement fit that needs no optional extra, and `hgam` is GPL-2.0-or-later (ADR-268).
+
+`HierarchicalMIModel` is the one with no replacement here, which ADR-272 accepted (question 4). The form that it names was tried with `hgam` 0.5.1 on made-up data with eight segments: `s(segment, bs="re") + s(segment, bs="re", by=year)`, `year` centred, converged and put each segment's level within 0.007 and its trend within 0.0011 of the truth, on the log scale. One draw, so an illustration and not a measurement.
+
+**The two copies of a formula** that the review of PR #297 left for this slice are gone already: since R2-f, `BayesianMISurfaceResult.project_improvement` calls `project_to_long_term`.
+
+**Stamps.** The HMD and ILEC readings are re-stamped as `asserted`, not re-run: on made-up caches the five command lines behind them, and the default `hgam` one, give byte-identical JSON and Markdown before and after. The ramp document was re-run (its claims are tests) and is stamped `regenerated`.
+
+**Not done.** `MISurfaceResult`, `BayesianMISurfaceResult`, `HierarchicalMISurfaceResult`, `GAMFitResult` and the module's helper functions carry no warning of their own: nobody gets one without building a model. The cell contract that `experience_gam.py` re-exports (ADR-272, R2-a) is not deprecated, and importing it from there does not warn.

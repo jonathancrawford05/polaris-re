@@ -1,6 +1,11 @@
 """
 Experience GAM — interpretable additive model for mortality experience analysis.
 
+**Deprecated (ADR-280).** The four models here are superseded by
+:mod:`polaris_re.analytics.experience_hgam`: ``fit_effects`` for :class:`ExperienceGAM` and
+``fit_improvement`` for the improvement models. Each still works and gives the numbers it always
+gave, but constructing one emits a ``DeprecationWarning`` that names its replacement.
+
 This module is the auditable middle layer between the grouped limited-fluctuation
 credibility in :mod:`polaris_re.analytics.experience_study` and the black-box
 XGBoost path in :mod:`polaris_re.assumptions.ml_mortality`. It isolates *standard*
@@ -56,6 +61,7 @@ lazily so ``import polaris_re.analytics`` still succeeds when ``[ml]`` is absent
 the first fit then raises an actionable error.
 """
 
+import warnings
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import ClassVar
@@ -98,6 +104,26 @@ __all__ = [
     "spline_knots",
     "validate_spline_margin",
 ]
+
+
+def warn_deprecated(what: str, instead: str, *, stacklevel: int = 3) -> None:
+    """Emit the ``DeprecationWarning`` of ADR-280 for ``what``.
+
+    ``stacklevel`` counts from here. The default points at whoever called the function or
+    constructor that calls this one.
+    """
+    warnings.warn(
+        f"{what} is deprecated and may be removed in a later version (ADR-280). {instead}",
+        DeprecationWarning,
+        stacklevel=stacklevel,
+    )
+
+
+_USE_FIT_IMPROVEMENT = (
+    "Use fit_improvement from polaris_re.analytics.experience_hgam (the 'hgam' extra). Its rates "
+    "differ: it chooses how smooth the surface is, and gives each calendar year an effect of its "
+    "own, so that a bad year is not read as trend."
+)
 
 _DEFAULT_SPLINE_DEGREE = 3
 """Cubic — every committed report predates the degree parameter and used this."""
@@ -491,7 +517,16 @@ class GAMFitResult:
         Raises:
             PolarisValidationError: If ages/rates lengths differ, ages are not
                 contiguous, or any blended rate falls outside [0, 1].
+
+        .. deprecated:: ADR-280
+            Nothing replaces it. Multiply the base rates by the multipliers of
+            ``fit_effects(cells).all_effects()``.
         """
+        warn_deprecated(
+            "GAMFitResult.export_to_mortality_csv",
+            "Nothing replaces it: multiply the base rates by the attained-age multipliers of "
+            "fit_effects(cells).all_effects() from polaris_re.analytics.experience_hgam.",
+        )
         ages = np.asarray(ages)
         q_base_by_age = np.asarray(q_base_by_age, dtype=np.float64)
         if len(ages) != len(q_base_by_age):
@@ -542,6 +577,9 @@ class ExperienceGAM:
 
     Raises:
         PolarisValidationError: On a missing/invalid contract.
+
+    .. deprecated:: ADR-280
+        Use :func:`~polaris_re.analytics.experience_hgam.fit_effects`.
     """
 
     REQUIRED_ALWAYS: ClassVar[set[str]] = {"attained_age", "q_base"}
@@ -555,6 +593,12 @@ class ExperienceGAM:
         duration_df: int = 4,
         overdispersion: bool | None = None,
     ) -> None:
+        warn_deprecated(
+            "ExperienceGAM",
+            "Use fit_effects from polaris_re.analytics.experience_hgam (the 'hgam' extra). Its "
+            "effects differ: it chooses how smooth each one is, instead of using a fixed number "
+            "of degrees of freedom.",
+        )
         if basis not in {"count", "amount"}:
             raise PolarisValidationError(f"basis must be 'count' or 'amount', got {basis!r}.")
         exposure_col, deaths_col = COUNT_MEASURES if basis == "count" else AMOUNT_MEASURES
@@ -1006,6 +1050,9 @@ class TensorMIModel:
 
     Raises:
         PolarisValidationError: On a missing/invalid contract or a non-static base.
+
+    .. deprecated:: ADR-280
+        Use :func:`~polaris_re.analytics.experience_hgam.fit_improvement`.
     """
 
     REQUIRED_ALWAYS: ClassVar[set[str]] = {"attained_age", "calendar_year", "q_base"}
@@ -1025,6 +1072,7 @@ class TensorMIModel:
         year_degree: int = _DEFAULT_SPLINE_DEGREE,
         duration_degree: int = _DEFAULT_SPLINE_DEGREE,
     ) -> None:
+        warn_deprecated("TensorMIModel", _USE_FIT_IMPROVEMENT)
         if basis not in {"count", "amount"}:
             raise PolarisValidationError(f"basis must be 'count' or 'amount', got {basis!r}.")
         validate_spline_margin("age", age_df, age_degree)
@@ -1583,9 +1631,15 @@ class BayesianTensorMIModel:
 
     Raises:
         PolarisValidationError: On a missing/invalid contract or a non-static base.
+
+    .. deprecated:: ADR-280
+        Use :func:`~polaris_re.analytics.experience_hgam.fit_improvement`, whose result also has
+        ``project_improvement``.
     """
 
     REQUIRED_ALWAYS: ClassVar[set[str]] = {"attained_age", "calendar_year", "q_base"}
+    _WARNS: ClassVar[bool] = True
+    """False in the subclass that a deprecated model builds for itself, so users see one warning."""
 
     def __init__(
         self,
@@ -1605,6 +1659,11 @@ class BayesianTensorMIModel:
         allow_generational_base: bool = False,
         exclude_factors: frozenset[str] | set[str] | None = None,
     ) -> None:
+        if self._WARNS:
+            warn_deprecated(
+                "BayesianTensorMIModel",
+                f"{_USE_FIT_IMPROVEMENT} Its project_improvement projects by the same formula.",
+            )
         if basis not in {"count", "amount"}:
             raise PolarisValidationError(f"basis must be 'count' or 'amount', got {basis!r}.")
         if boundary_factor <= 1.0:
@@ -2169,6 +2228,12 @@ class HierarchicalMISurfaceResult:
         return pl.DataFrame(rows)
 
 
+class _PooledGlobalSurface(BayesianTensorMIModel):
+    """The surface inside :class:`HierarchicalMIModel`, which gives its own warning."""
+
+    _WARNS: ClassVar[bool] = False
+
+
 class HierarchicalMIModel:
     """
     Segment-credibility mortality-improvement surface (Slice 3 — HGAM pooling).
@@ -2208,6 +2273,10 @@ class HierarchicalMIModel:
     Raises:
         PolarisValidationError: On a missing/invalid contract, a non-static base,
             or fewer than two segment levels.
+
+    .. deprecated:: ADR-280
+        No function here replaces it. The ``hgam`` package can fit the same kind of model with
+        ``s(segment, bs="re") + s(segment, bs="re", by=year)``, but has no credibility table.
     """
 
     def __init__(
@@ -2233,6 +2302,12 @@ class HierarchicalMIModel:
         em_tol: float = 1e-8,
         tau_floor: float = 1e-4,
     ) -> None:
+        warn_deprecated(
+            "HierarchicalMIModel",
+            "No function replaces it. The hgam package can pool segments with "
+            's(segment, bs="re") + s(segment, bs="re", by=year), where year is centred. It '
+            "estimates the pooling by REML and has no credibility table.",
+        )
         if segment_col not in cells.columns:
             raise PolarisValidationError(
                 f"segment_col {segment_col!r} is not a column of the grouped cells."
@@ -2248,7 +2323,7 @@ class HierarchicalMIModel:
         # The global surface is a BayesianTensorMIModel with the segment column
         # held OUT of the fixed factors (it is a random effect here). This reuses
         # its validated frame / spec / offset / static-base-guard machinery.
-        self._base = BayesianTensorMIModel(
+        self._base = _PooledGlobalSurface(
             cells,
             basis=basis,
             age_basis=age_basis,

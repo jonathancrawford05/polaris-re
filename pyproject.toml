@@ -151,6 +151,9 @@ markers = [
     "smoke: marks tests that boot the real deployed entry points (select with '-m smoke'; also tagged slow)",
     "perf: marks performance-harness tests that time engine hot paths (select with '-m perf'; also tagged slow)",
 ]
+# ADR-280: a test may use a deprecated experience model only by saying so, with a filterwarnings
+# mark. So nothing the product runs by default can go back to one unnoticed.
+filterwarnings = ["error:.*ADR-280:DeprecationWarning"]
 
 # ---------------------------------------------------------------------------
 # Coverage

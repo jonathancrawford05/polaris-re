@@ -21,7 +21,8 @@ mechanical diff without disturbing prose that a human wrote.
 
 The five experience reports are from the older model (`TensorMIModel`). `hgam` has been the
 harness's default since ADR-277, so they need `--model legacy`; otherwise the harness refuses the
-`--year-df` flags. Reports from `hgam` are not here yet: whether to commit them, above all ILEC's,
+`--year-df` flags. That model is deprecated (ADR-280). While these reports are to stay repeatable, it
+cannot be removed. Reports from `hgam` are not here yet: whether to commit them, above all ILEC's,
 is the maintainer's decision (`../DATA_LICENSING.md` §5b, §5d).
 
 The three ILEC runs are all kept **on purpose**; each pair's difference is itself a

@@ -356,7 +356,8 @@ numbers to rounding (`docs/measurements/README.md`).
 
 It fits with `hgam` (ADR-277), an optional extra: run `uv sync --extra hgam` with the
 extras you already use. `--model legacy` fits the older model, which every report in
-`docs/measurements/` came from.
+`docs/measurements/` came from. It is deprecated (ADR-280) and prints a warning to stderr; the
+reports themselves do not change.
 
 ```bash
 # HMD population — the primary fixture.

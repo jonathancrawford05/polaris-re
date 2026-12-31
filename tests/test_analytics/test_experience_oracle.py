@@ -28,6 +28,9 @@ from polaris_re.analytics.experience_oracle import (
     poisson_score_infinity_norm,
 )
 
+# The subject of this file is deprecated.
+pytestmark = pytest.mark.filterwarnings("ignore:.*ADR-280:DeprecationWarning")
+
 # 31 ages (45..75) x 13 years (2008..2020) grouped cells.
 _EXPECTED_CELLS = 31 * 13
 
