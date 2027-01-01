@@ -25908,6 +25908,15 @@ MEASUREMENT (two versions of `hgam`, this repository's code unchanged; not parit
 - *Large deaths with no offset.* A log-link fit stopped with an error once the largest response passed about 70. Every formula that this repository writes has an offset. The page's formula is text that the user edits, though, so deleting the offset was enough. A test here used to expect that failure, on counts in the billions. It now expects a fit, and checks it against the same model with a constant offset. The adapter still turns a NumPy or SciPy failure into `PolarisComputationError`, which a test of its own covers. Its message still names a missing offset as the usual cause, which is now out of date. It is left for the next change to that file, because any edit there voids the stamps of the HMD and ILEC readings.
 - *Smoothing parameters below 0.01.* These were refused, which stopped some fits on very sparse grids. The page and `fit_improvement` both fit a `ti()` on the grid they are given.
 
+MEASUREMENT (two versions of `hgam`, this repository's code unchanged; not parity). Made-up data, both published wheels, one run each whose scripts are in PR #304 and were not committed:
+
+- *Ordinary data: nothing changes.* The 51 fits of amendment 2 are the same bit for bit, and one of the two that were refused there now fits. So are 358 of 360 more with the formulas of this repository (`fit_improvement`, `fit_effects` and the page's default), on 5 to 30 years, 300 to 500,000 deaths a year, and all, 30% or 8% of the cells. Three diligence reports (HMD, ILEC by count and by amount) are byte-identical.
+- *The offset deleted on the page:* 120 of 144 fits stopped with an error on 0.6.0. All 144 fit on 0.6.1.
+- *Grids of 7 to 200 cells:* of 432 `fit_improvement` runs, 327 are the same, 18 newly fit, 40 move, 45 stop with an error on both (18 of them because the cells are too few for the static-base guard), and 2 that fitted on 0.6.0 now stop with an error (20 and 22 cells). All but 11 of the 40, and the smaller of the two that moved above, move by at most 1.2e-4 on the linear predictor and 2.4e-4 in an improvement rate.
+- *The other 12 move by 2 or more on the linear predictor, up to 6 standard errors.* They are amounts on 13 to 39 cells, fewer than the model's coefficients. `hgam` warned on both versions that the search ended with a step failure, and 0.6.1 reaches the better (lower) REML score on every one. Neither answer is usable, and the warning says so. The bound of 6.3e-4 in `hgam`'s changelog does not hold for such fits.
+
+`hgam`'s changelog also names a few `Gamma(link="log")` fits that differ from `mgcv` by up to 3.9e-3. The page does not offer that family, and nothing here fits it.
+
 **Not decided here:** whether new ILEC results are committed. `DATA_LICENSING.md` §5b and §5d make that the maintainer's decision, and its 2026-11-06 trigger has passed.
 
 ---
