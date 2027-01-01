@@ -50,6 +50,11 @@ from polaris_re.dashboard.views.gam_fit_section import prepare_frame, run_gam_re
 YEARS: Final = (3, 4, 5, 6, 7, 8)
 """Three is the least with a year effect. The page's formula needs five: on 3 and 4 the ``k`` of
 the year is lowered to their number, as the page's refusal tells the user to."""
+MORE_YEARS: Final = (9, 10, 12, 15)
+"""Added after the first run, before the second. The first run answered 8, the most it had tried
+(0.785, standard error 0.015), so it could not show where the warning should stop. Same seeds and
+same rule, for the rule's own series: ``--years 9 10 12 15 --deaths "many deaths"``. The answer is
+the larger of the two runs'."""
 KINDS: Final[dict[str, tuple[float, bool]]] = {
     "many deaths": (5.0e5, False),
     "few deaths": (1.0e4, False),
@@ -81,7 +86,7 @@ class Case(NamedTuple):
 
 
 # ``draw`` reads its series by name. Spawned workers import this module, so they have these too.
-for _kind, _n in itertools.product(KINDS, YEARS):
+for _kind, _n in itertools.product(KINDS, (*YEARS, *MORE_YEARS)):
     _deaths, _amount = KINDS[_kind]
     SERIES[f"{_n} years, {_kind}"] = Series(2020 - _n, 2019, _deaths, 2.0, _amount)
 
@@ -124,10 +129,16 @@ def main() -> None:
     parser.add_argument("--workers", type=int, default=os.cpu_count())
     parser.add_argument("--first-seed", type=int, default=SEEDS[0])
     parser.add_argument("--seeds", type=int, default=len(SEEDS), help="Fewer, to try the script.")
+    parser.add_argument(
+        "--years", type=int, nargs="+", choices=(*YEARS, *MORE_YEARS), default=list(YEARS)
+    )
+    parser.add_argument("--deaths", nargs="+", choices=tuple(KINDS), default=list(KINDS))
     args = parser.parse_args()
     seeds = range(args.first_seed, args.first_seed + args.seeds)
     truths = ("declining", "slow change")
-    cases = [Case(*c) for c in itertools.product(KINDS, YEARS, EFFECTS_USED, truths, seeds)]
+    cases = [
+        Case(*c) for c in itertools.product(args.deaths, args.years, EFFECTS_USED, truths, seeds)
+    ]
     # One thread a worker. Spawned workers import NumPy afresh, so they see this.
     for var in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "POLARS_MAX_THREADS"):
         os.environ[var] = "1"
@@ -166,7 +177,7 @@ def main() -> None:
             + " |"
         )
         print("|---" * (2 + len(groups) * len(QUANTITIES)) + "|")
-        for kind, n in itertools.product(KINDS, YEARS):
+        for kind, n in itertools.product(args.deaths, args.years):
             cells = []
             for effects, quantity in itertools.product(groups.values(), QUANTITIES):
                 err, cover, sem, half = summary(kind, n, effects, model, quantity)
@@ -175,7 +186,11 @@ def main() -> None:
         lost = sum(out[model] is None for out in results.values())
         print(f"\nFits that failed or did not converge: {lost} of {len(results)}.")
 
-    low = [n for n in YEARS if summary("many deaths", n, HIT, SLOPE, "last year")[1] < MIN_COVERAGE]
+    low = [
+        n
+        for n in args.years
+        if summary("many deaths", n, HIT, SLOPE, "last year")[1] < MIN_COVERAGE
+    ]
     print(f"\nRule: warn on {max(low, default=0)} years or fewer.")
 
 
