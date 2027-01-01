@@ -25778,9 +25778,9 @@ Added to `polaris_re/core/verification.py`: an engine-against-itself comparison 
 *Note (2026-11-14, review round 4):* `docs/ROUTINE_MGCV_PARITY.md` (5b.c and the PR-title rule) and `docs/VERIFICATION_STANDARD.md` (§3.3, §3.4) were updated to list `MEASUREMENT` and `REFERENCE_INTERNAL`.
 
 
-## ADR-268: the dashboard's HGAM section fits with the published `hgam` package (PROPOSED)
+## ADR-268: the dashboard's HGAM section fits with the published `hgam` package (ACCEPTED)
 
-**Status:** PROPOSED 2026-12-24. No pricing path touched. No comparison with `mgcv` was made here, so nothing below is parity evidence (ADR-193).
+**Status:** ACCEPTED 2027-01-01 UTC (proposed 2026-12-24, merged in PR #287). Told in the working conversation that ADR-268 ("the dashboard uses hgam") and ADR-270 ("the ILEC trial runs on hgam") were merged but still read as proposed, and asked whether they accept them, the maintainer answered "accept the 2 ADRs". No pricing path touched. No comparison with `mgcv` was made here, so nothing below is parity evidence (ADR-193).
 
 **Context.** The GAM engine developed in this repository moved to its own package, `hgam` (PyPI, 0.4.0). Keeping two copies means every fix lands twice. The only caller of the engine outside its own code and tests is the HGAM section of the experience-improvement page.
 
@@ -25847,9 +25847,9 @@ The maintainer's ILEC real-data trial against `mgcv` also ran on this engine onl
 
 ---
 
-## ADR-270: the ILEC trial runs on `hgam` (PROPOSED)
+## ADR-270: the ILEC trial runs on `hgam` (ACCEPTED)
 
-**Status:** PROPOSED 2026-12-28. Builds on ADR-269, which deleted the engine and the script of the October trial (ADR-259). No pricing path touched.
+**Status:** ACCEPTED 2027-01-01 UTC (proposed 2026-12-28, merged in PR #289). Told in the working conversation that ADR-268 ("the dashboard uses hgam") and ADR-270 ("the ILEC trial runs on hgam") were merged but still read as proposed, and asked whether they accept them, the maintainer answered "accept the 2 ADRs". The question did not name the two amendments below, which the maintainer merged in PRs #292 and #302, or the point under "Not decided here", which stays open. Builds on ADR-269, which deleted the engine and the script of the October trial (ADR-259). No pricing path touched.
 
 **Context.** The October trial (`MEASUREMENT_gam_real_data_trial_ilec.md`) compared the deleted engine with `mgcv` on real SOA ILEC 2012-19 cells: 15 cells fitted on both sides, and `S2_mid`, `S3_mid` and `T3b_mid` missed a gate. It says nothing about `hgam`. The maintainer has since run `hgam` 0.2.0's discrete `bam` on ILEC up to 30 million rows, with every key result inside its gate (`hgam`'s `docs/findings/0003-large-frame.md`), so `bam` is covered. No run of `hgam`'s `gam` (REML) on ILEC is recorded.
 
