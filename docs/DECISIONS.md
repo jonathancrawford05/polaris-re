@@ -25898,6 +25898,11 @@ The table and the bullet on `S2_mid` above describe 0.5.0. No run of this trial 
 
 **Amendment 2 (2026-12-31): `hgam` 0.6.0.** The range moves from `>=0.5.1,<0.6` to `>=0.5.1,<0.7`, and `uv.lock` installs 0.6.0. The lower bound stays, because nothing here needs 0.6.0. It makes `bam` fits faster and smaller in memory, and adds threads. Nothing in this repository asks for threads: the adapter calls `hgam.frontend.api.gam`, which has no such argument (`hgam.bam` has `nthreads`). So the change in what `nthreads` means, from the math library's threads to `hgam`'s own, does not reach this repository either.
 
+MEASUREMENT (two versions of `hgam`, this repository's code unchanged; not parity). Made-up data, both published wheels, one run each whose script is in PR #302 and was not committed:
+
+- *Results.* 51 fits give the same coefficients, covariances, smoothing parameters, standard errors, summaries and improvement surfaces, bit for bit: `fit_improvement` and the page's default formula with `gam` and `bam` on counts and amounts, `fit_effects`, the user guide's example, and `by=`, `ti()`, `te()`, `tp`, `ps`, `re` and `fs` terms on up to 400,000 rows. Two more are refused with the same message. Three diligence reports (one HMD, two ILEC layouts) are byte-identical with `polars` on one thread. With more, the mix effects of a report move by about 1e-16 from run to run, on 0.5.1 too.
+- *Cost.* A `bam` fit of 3 million rows with two `ti()` terms takes 41 s against 49 s, and peaks at 1.02 GB against 1.09 GB (one cloud machine, math library on one thread, two runs each).
+
 **Not decided here:** whether new ILEC results are committed. `DATA_LICENSING.md` §5b and §5d make that the maintainer's decision, and its 2026-11-06 trigger has passed.
 
 ---
