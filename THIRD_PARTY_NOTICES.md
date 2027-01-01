@@ -4,8 +4,8 @@ Polaris RE is MIT. This file covers the one dependency under the GPL.
 
 ## hgam
 
-- **Package:** `hgam`, <https://pypi.org/project/hgam/>. `pyproject.toml` allows `>=0.5.1,<0.6` and
-  `uv.lock` installs 0.5.1. Source: <https://github.com/jonathancrawford05/hgam>.
+- **Package:** `hgam`, <https://pypi.org/project/hgam/>. `pyproject.toml` allows `>=0.5.1,<0.7` and
+  `uv.lock` installs 0.6.0. Source: <https://github.com/jonathancrawford05/hgam>.
 - **Licence:** GPL-2.0-or-later. It is a derivative of R's `mgcv` (© Simon N. Wood), so that is its
   licence unless the rights holders agree otherwise.
 - **How Polaris RE uses it:** it is the optional extra `hgam`, and `polaris_re/gam/hgam_adapter.py` is

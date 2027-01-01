@@ -4197,3 +4197,8 @@ Provenance: INDEPENDENT comparison (Polaris two-start fit vs `mgcv` `quasipoisso
 ## Addendum 2026-12-31 — the older experience models are deprecated (ADR-280)
 - **3rd-order (MAINTAINER'S DECISION, no date set):** remove them. Before that: decide whether the committed HMD and ILEC reports must stay repeatable (only `TensorMIModel` can repeat them), and whether an install without the GPL `hgam` extra still needs an improvement fit (`--bayesian` is the only one that needs no extra). The four study scripts that measure the older models beside `hgam`, and the tests of the older models, go with them. Source: ADR-280.
 - The 2nd-order item of 2026-11-07 on retiring `ExperienceGAM` and `TensorMIModel` is done but for that removal.
+
+## Addendum 2026-12-31 — `hgam` 0.6.0 (ADR-270 amendment 2), and the limits of ADR-281
+- **2nd-order (NICE-TO-HAVE):** let the page's `bam` fits use `hgam`'s threads. The adapter would have to pass a thread count on. Source: ADR-270 amendment 2.
+- **2nd-order (NICE-TO-HAVE):** a caption on the page when the data has few years: on 5 and 6 years its 95% band holds the truth only 72% to 74% of the time. Source: ADR-281, PR #301 review.
+- **2nd-order (NICE-TO-HAVE):** runs of bad years are still read as a trend. The year effects assume that years are independent. Source: ADR-278, ADR-281 "Limits".
