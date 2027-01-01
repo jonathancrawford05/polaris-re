@@ -261,9 +261,9 @@ def gam(
         raise
     except (ValueError, np.linalg.LinAlgError) as exc:
         # hgam's own errors are handled by the decorator; this is NumPy or SciPy giving up inside
-        # the fit, e.g. on counts in the billions with no offset.
+        # the fit.
         raise PolarisComputationError(
-            f"gam(): the fit failed numerically ({exc}). A very large response with no offset is "
-            "the usual cause; check the offset and the scale of the response."
+            f"gam(): the fit failed numerically ({exc}). Check the offset and the scale of the "
+            "response."
         ) from exc
     return GamFit(**{f.name: getattr(fit, f.name) for f in dataclasses.fields(fit)})

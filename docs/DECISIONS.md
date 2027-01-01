@@ -25788,7 +25788,7 @@ Added to `polaris_re/core/verification.py`: an engine-against-itself comparison 
 1. `polaris_re/gam/hgam_adapter.py` is the one module that imports `hgam`: Polars frames in, `PolarisValidationError` / `PolarisComputationError` out. `effects.py`, `fit_report.py`, `cost_model.py` and the dashboard section use it.
 2. *(Done: ADR-269 deletes it.)* The engine in this repository stays, unchanged, until a second PR deletes it. `polaris_re.gam.gam` (package level), the user guide, the notebook, the parity report and the `mgcv-conformance` workflow still mean that engine; they move or go together in that PR. Nothing dispatches between the two at run time: a fit from `polaris_re.gam.gam` is not an input to `effects.py` any more.
 3. `hgam` is an optional extra of its own, not part of `[dashboard]`: it is GPL-2.0-or-later (a derivative of `mgcv`) and this project is MIT. Without it `polaris_re` imports, the page opens, and the section says how to install it. `uv sync --all-extras`, and so CI and the Docker image, does install it.
-4. The version is capped (`>=0.4.0,<0.5`; ADR-269 moves it to `>=0.5.0,<0.6`, and ADR-270 amendments 1 and 2 to `>=0.5.1,<0.7`) because the adapter reads `hgam.engine` and `hgam.frontend`, which are not `hgam`'s documented API.
+4. The version is capped (`>=0.4.0,<0.5`; ADR-269 moves it to `>=0.5.0,<0.6`, and ADR-270 amendments 1 to 3 to `>=0.6.1,<0.7`) because the adapter reads `hgam.engine` and `hgam.frontend`, which are not `hgam`'s documented API.
 
 **Licensing and distribution.** Decision (maintainer, 2026-12-24): `hgam` stays in `--all-extras` and so in the Docker image. That is acceptable because the image is not distributed: `ci.yml` builds it with `push: false`, and no workflow here publishes it. `THIRD_PARTY_NOTICES.md` records the dependency.
 - *What distributing the image would require:* pass `hgam` on under GPL-2.0-or-later with its licence text (already in `site-packages/hgam-*.dist-info/licenses/LICENSE`); provide its source or a written offer of it; and accept that the combined image is commonly treated as one work under GPL terms.
@@ -25817,7 +25817,7 @@ Added to `polaris_re/core/verification.py`: an engine-against-itself comparison 
 2. `polaris_re.gam.gam` keeps its name and is now the adapter's `gam`, loaded on first use, so `import polaris_re.gam` still works without `hgam`. `GamFit`, `GamSummary`, `SmoothSummary`, `ParsedFormula` and `parse_formula` come the same way. `ORACLE_COLLATION`, `r_factor_levels` and `structural_rank_deficiency` are no longer exported.
 3. The user guide and the preview notebook describe and run `hgam`.
 4. `threadpoolctl` is no longer a direct dependency; only the engine used it.
-5. The `hgam` range moves from `>=0.4.0,<0.5` to `>=0.5.0,<0.6` (ADR-270, amendments 1 and 2, move it to `>=0.5.1,<0.7`). 0.5.0 holds the three quantities below to `mgcv`, and corrects the unconditional covariance that 0.4.0 returned.
+5. The `hgam` range moves from `>=0.4.0,<0.5` to `>=0.5.0,<0.6` (ADR-270, amendments 1 to 3, move it to `>=0.6.1,<0.7`). 0.5.0 holds the three quantities below to `mgcv`, and corrects the unconditional covariance that 0.4.0 returned.
 
 **What stays, and why.**
 - `experience_gam.py` (`ExperienceGAM`, `TensorMIModel`, `BayesianTensorMIModel`): the CLI and dashboard use it. Its retirement is a separate plan (`PLAN_gam_dashboard_stabilise_retire.md`).
@@ -25902,6 +25902,11 @@ MEASUREMENT (two versions of `hgam`, this repository's code unchanged; not parit
 
 - *Results.* 51 fits give the same coefficients, covariances, smoothing parameters, standard errors, summaries and improvement surfaces, bit for bit: `fit_improvement` and the page's default formula with `gam` and `bam` on counts and amounts, `fit_effects`, the user guide's example, and `by=`, `ti()`, `te()`, `tp`, `ps`, `re` and `fs` terms on up to 400,000 rows. Two more are refused with the same message. Three diligence reports (one HMD, two ILEC layouts) are byte-identical with `polars` on one thread. With more, the mix effects of a report move by about 1e-16 from run to run, on 0.5.1 too.
 - *Cost.* A `bam` fit of 3 million rows with two `ti()` terms takes 41 s against 49 s, and peaks at 1.02 GB against 1.09 GB (one cloud machine, math library on one thread, two runs each).
+
+**Amendment 3 (2027-01-01): `hgam` 0.6.1.** The range moves from `>=0.5.1,<0.7` to `>=0.6.1,<0.7`, and `uv.lock` installs 0.6.1. It corrects two errors in `gam(method="REML")`; `bam` is unchanged. This time the lower bound moves, because code here can meet both:
+
+- *Large deaths with no offset.* A log-link fit stopped with an error once the largest response passed about 70. Every formula that this repository writes has an offset. The page's formula is text that the user edits, though, so deleting the offset was enough. A test here used to expect that failure, on counts in the billions. It now expects a fit, and checks it against the same model with a constant offset. The adapter still turns a NumPy or SciPy failure into `PolarisComputationError`, which a test of its own covers, but its message no longer names a missing offset as the usual cause.
+- *Smoothing parameters below 0.01.* These were refused, which stopped some fits on very sparse grids. The page and `fit_improvement` both fit a `ti()` on the grid they are given.
 
 **Not decided here:** whether new ILEC results are committed. `DATA_LICENSING.md` §5b and §5d make that the maintainer's decision, and its 2026-11-06 trigger has passed.
 

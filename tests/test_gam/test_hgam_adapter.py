@@ -129,11 +129,35 @@ def test_hgam_errors_arrive_as_polaris_errors_with_the_message_and_cause() -> No
         fit.predict(d.drop("x"))
 
 
-def test_a_numpy_failure_inside_the_fit_is_a_computation_error() -> None:
-    """Counts in the billions with no offset overflow the first iteration."""
-    d = _cells().with_columns(pl.col("d") * 1.0e9)
-    with pytest.raises(PolarisComputationError, match="failed numerically"):
-        gam('d ~ te(attained_age, calendar_year, bs="cr")', d, "poisson")
+@pytest.mark.parametrize("error", [ValueError, np.linalg.LinAlgError])
+def test_a_numpy_failure_inside_the_fit_is_a_computation_error(
+    error: type[Exception], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def fail(*args: object, **kwargs: object) -> None:
+        raise error("array must not contain infs or NaNs")
+
+    monkeypatch.setattr(hgam_adapter._api, "gam", fail)
+    with pytest.raises(PolarisComputationError, match=r"failed numerically \(array must") as info:
+        gam('y ~ s(x, bs="cr", k=5)', _frame(), "gaussian")
+    assert isinstance(info.value.__cause__, error)
+
+
+@pytest.mark.parametrize("scale", [1.0, 1.0e9])
+@pytest.mark.parametrize(
+    "formula",
+    [PAGE_FORMULA.replace(" + offset(e)", ""), 'd ~ te(attained_age, calendar_year, bs="cr")'],
+)
+def test_gam_fits_large_counts_with_no_offset(formula: str, scale: float) -> None:
+    """Closed form: under a log link the intercept absorbs a constant offset, so ``eta`` is that of
+    the fit with the log of the average count as its offset. ``hgam`` before 0.6.1 stopped with an
+    error once the largest count passed about 70, as when the offset is deleted on the page."""
+    d = _cells().with_columns(pl.col("d") * scale)
+    d = d.with_columns(pl.lit(np.log(d["d"].to_numpy().mean())).alias("level"))
+    assert d["d"].max() > 1000.0  # type: ignore[operator]
+    bare = gam(formula, d, "poisson")
+    fit = gam(f"{formula} + offset(level)", d, "poisson")
+    assert bare.converged and fit.converged
+    np.testing.assert_allclose(bare.eta, fit.eta, atol=1e-3)
 
 
 # --- a constant offset or weights column in bam -------------------------------------------
