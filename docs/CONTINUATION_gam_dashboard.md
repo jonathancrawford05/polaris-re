@@ -141,3 +141,6 @@ The older models warn and name their replacement; nothing is removed and no numb
 
 ## 2026-12-31 - year effects in the page's default formula (ADR-281, ACCEPTED; PR #301)
 R3 merged (PR #300). The maintainer then released this ("Start the dashboard fix"). The default formula gets `fit_improvement`'s two year effects, on counts and amounts, and stays editable. Measured through the page's own functions with bounds committed before the run: error 0.66 times today's, no cell of 432 worse. On 5 and 6 years the band still holds the truth only 72% to 74% of the time. No existing test changes. The maintainer accepted ADR-281 the same day ("Accept ADR-281").
+
+## 2027-01-01 - a warning on few years (ADR-281 amendment 1; PR #303)
+The maintainer asked for it ("Do the band warning"). On 8 calendar years or fewer the page says that its band can be too narrow, and how often it held the truth. The limit is measured: with many deaths and yearly effects of 1% the band of the last year holds the truth 64% to 79% of the time on 3 to 8 years, 84% on 9 and 94% on 15. No fit or number changes. The same PR records ADR-268 and ADR-270 as ACCEPTED ("accept the 2 ADRs"). ADR-267 is still PROPOSED.

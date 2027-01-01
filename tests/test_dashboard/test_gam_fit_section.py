@@ -811,3 +811,78 @@ def test_an_edited_formula_is_not_kept_for_data_without_the_year_effect_columns(
     assert not at.exception
     box = next(t for t in at.text_input if t.key.startswith("gam_formula"))
     assert "k=8" in box.value and "year_effect" not in box.value
+
+
+# ---------------------------------------------------------------------------
+# ADR-281, amendment 1: the page says when there are too few years for its band
+# ---------------------------------------------------------------------------
+
+
+def _few_years_text(cells: pl.DataFrame, *, year_effects: bool = True) -> str | None:
+    from polaris_re.dashboard.views.gam_fit_section import (
+        YEAR_EFFECT_TERMS,
+        default_formula,
+        few_years_warning,
+    )
+
+    noisy = np.random.default_rng(281).poisson(cells["death_count"].to_numpy()).astype(np.float64)
+    d = prepare_frame(cells.with_columns(death_count=noisy))
+    formula = default_formula(d)
+    if not year_effects:
+        formula = formula.replace(f"{YEAR_EFFECT_TERMS} + ", "")
+    fit = run_gam_request(d, formula, "poisson", "gam").fit
+    assert fit is not None
+    return few_years_warning(fit, d, "calendar_year", 0.95)
+
+
+@pytest.mark.parametrize(("n_years", "warned"), [(5, True), (8, True), (9, False)])
+def test_few_calendar_years_are_warned_about(n_years: int, warned: bool) -> None:
+    text = _few_years_text(_year_cells(range(2020 - n_years, 2020)))
+    assert (text is not None) == warned
+    if text is not None:
+        assert text.startswith(f"Only {n_years} calendar years of data, so the 95% band")
+
+
+def test_the_warning_counts_calendar_years_and_not_their_span_or_their_parts() -> None:
+    gaps = _year_cells(range(2008, 2020)).filter(~pl.col("calendar_year").is_between(2010, 2013))
+    halves = pl.concat(
+        _year_cells().with_columns(pl.col("calendar_year") + part) for part in (0.0, 0.5)
+    )
+    for cells in (gaps, halves):
+        text = _few_years_text(cells)
+        assert text is not None and text.startswith("Only 8 calendar years")
+
+
+def test_the_warning_gives_the_figure_of_the_formula_that_was_fitted() -> None:
+    cells = _year_cells(range(2014, 2020))
+    with_effects = _few_years_text(cells)
+    without = _few_years_text(cells, year_effects=False)
+    assert with_effects is not None and without is not None
+    assert "held the true improvement 6 to 8 times in 10." in with_effects
+    assert "about 4 times in 10 for a formula without year effects" in without
+
+
+@pytest.mark.skipif(AppTest is None, reason="streamlit.testing.v1 not available")
+def test_page_shows_the_few_years_warning_only_on_few_years() -> None:
+    def app() -> None:
+        import streamlit as st
+
+        from polaris_re.dashboard.views.experience_improvement import _sample_cells
+        from polaris_re.dashboard.views.gam_fit_section import render_gam_section
+
+        cells = _sample_cells()
+        if st.checkbox("Eight years", key="short"):
+            cells = cells.filter(cells["calendar_year"] > 2012)
+        render_gam_section(cells)
+
+    at = AppTest.from_function(app, default_timeout=60)
+    at.run()
+    for short in (False, True):
+        if short:
+            at.checkbox(key="short").check()
+            at.run()
+        next(b for b in at.button if b.key == "gam_run").click()
+        at.run()
+        assert not at.exception
+        assert any("Forward projection" in s.value for s in at.subheader)
+        assert sum(w.value.startswith("Only 8 calendar years") for w in at.warning) == short

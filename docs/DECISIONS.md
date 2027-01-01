@@ -26877,3 +26877,44 @@ No default of a command, the dashboard, the harness, `polaris benchmark`, the RE
 - *Deaths with no noise at all,* such as a formula's output, can make a `quasipoisson` fit fail, because there is no variation to estimate. That was so before (`bam`, and ADR-267 on amounts), and with bad years in such data `gam` now fails too. The built-in sample fits.
 
 **Limits.** Ages 40 to 90. Yearly effects of 1% only, independent from year to year: ADR-278 found that runs of bad years are still read as a trend. No real data: the page writes nothing, and the maintainer can see its effect by running the page on their own cells.
+
+**Amendment 1 (2027-01-01 UTC): the page warns on 8 calendar years or fewer.** The maintainer asked for it ("Do the band warning"), told that the band is too narrow on 5 or 6 years and that the page does not say so. No fit, number, formula or default changes.
+
+*Why measured again.* The table above has 5, 6, 8 and 30 years, so it cannot say where a warning should stop. `scripts/gam_dashboard_short_series.py` fits the page's formula with `gam` to draws made as above, with new seeds. On 3 and 4 years the `k` of the year is lowered to their number. The rule was committed before the run, at `4503f5d`, with the figures above known: warn up to the largest number of years on which the band of the last year, where the projection starts, holds the truth less than 80% of the time, with many deaths and yearly effects of 1%. That is wrong more than four times as often as the 5% it claims. The first run answered 8, the most it had tried, so 9, 10, 12 and 15 years were added with the same rule (`b1e9dcb`) and run once. All of them are above 80%.
+
+**Parity comparison** — independently produced on both sides: `error`, `coverage`. Closed-form truth recovery, not `mgcv` parity.
+
+Coverage of the 95% band, with its standard error over the draws in brackets, averaged over the age groups. 600 draws a row with yearly effects of 1% (the three patterns above), 200 without. Many deaths are 500,000 a year and few are 10,000.
+
+| series | years | last year: error, points | last year | single years | last year, no yearly effects | last year, formula without the year effects |
+|---|---|---|---|---|---|---|
+| many deaths | 3 | 0.93 | 0.738 (0.014) | 0.750 (0.012) | 0.865 (0.017) | 0.361 (0.014) |
+| many deaths | 4 | 0.90 | 0.642 (0.016) | 0.685 (0.012) | 0.906 (0.015) | 0.428 (0.016) |
+| many deaths | 5 | 0.86 | 0.696 (0.016) | 0.737 (0.011) | 0.940 (0.013) | 0.414 (0.016) |
+| many deaths | 6 | 0.70 | 0.735 (0.016) | 0.756 (0.011) | 0.965 (0.009) | 0.409 (0.016) |
+| many deaths | 7 | 0.57 | 0.743 (0.016) | 0.770 (0.011) | 0.980 (0.006) | 0.422 (0.017) |
+| many deaths | 8 | 0.53 | 0.785 (0.015) | 0.800 (0.011) | 0.968 (0.008) | 0.437 (0.017) |
+| many deaths | 9 | 0.45 | 0.841 (0.013) | 0.851 (0.009) | 0.978 (0.007) | 0.414 (0.017) |
+| many deaths | 10 | 0.40 | 0.878 (0.011) | 0.867 (0.009) | 0.974 (0.008) | 0.466 (0.017) |
+| many deaths | 12 | 0.29 | 0.919 (0.009) | 0.908 (0.007) | 0.962 (0.010) | 0.437 (0.017) |
+| many deaths | 15 | 0.24 | 0.940 (0.008) | 0.921 (0.006) | 0.945 (0.013) | 0.471 (0.017) |
+| few deaths | 3 | 2.20 | 0.944 (0.005) | 0.941 (0.005) | 0.951 (0.009) | 0.895 (0.008) |
+| few deaths | 4 | 2.00 | 0.911 (0.008) | 0.919 (0.006) | 0.929 (0.011) | 0.879 (0.009) |
+| few deaths | 5 | 1.51 | 0.915 (0.007) | 0.932 (0.005) | 0.939 (0.011) | 0.894 (0.008) |
+| few deaths | 6 | 1.27 | 0.900 (0.009) | 0.914 (0.005) | 0.907 (0.014) | 0.871 (0.010) |
+| few deaths | 7 | 1.05 | 0.877 (0.010) | 0.902 (0.006) | 0.883 (0.016) | 0.855 (0.011) |
+| few deaths | 8 | 0.89 | 0.866 (0.010) | 0.897 (0.006) | 0.883 (0.017) | 0.845 (0.011) |
+| amounts | 3 | 0.98 | 0.785 (0.013) | 0.786 (0.011) | 0.889 (0.015) | 0.501 (0.015) |
+| amounts | 4 | 0.89 | 0.733 (0.015) | 0.761 (0.010) | 0.927 (0.013) | 0.565 (0.016) |
+| amounts | 5 | 0.91 | 0.800 (0.014) | 0.822 (0.009) | 0.962 (0.010) | 0.547 (0.017) |
+| amounts | 6 | 0.75 | 0.801 (0.013) | 0.819 (0.008) | 0.960 (0.010) | 0.535 (0.017) |
+| amounts | 7 | 0.59 | 0.807 (0.014) | 0.819 (0.009) | 0.984 (0.007) | 0.556 (0.018) |
+| amounts | 8 | 0.54 | 0.823 (0.014) | 0.829 (0.009) | 0.990 (0.004) | 0.548 (0.017) |
+
+- *The warning* shows under the surface, above the projection, when the data has 8 calendar years or fewer: years with data, not their span. It gives the coverage of 3 to 8 years in round figures, for many deaths and for few.
+- *With few deaths* the band holds the truth about 9 times in 10, because chance makes it wide. The warning says so, and does not try to judge how many deaths are enough.
+- *Without yearly effects* in the data the band is right from 5 years. Whether real data has them is what 8 years cannot settle, so the warning does not depend on it.
+- *A formula without the year effects* holds the truth about 4 times in 10 on 3 to 15 years alike. The warning gives that figure when the user has deleted them. On more years the page says, as before, that good and bad years count as improvement.
+- *8 years* read 83% above, from 240 draws, and 79% here from 600. The two agree within their sampling error, and the rule takes the new one.
+
+*Not covered:* yearly effects larger than 1%, `bam` (above it differs from `gam` by at most 7 points), and edited formulas other than the two measured. `polaris experience improvement` prints no such warning: it fits other spline sizes, and ADR-278 and ADR-279 did not measure it below 8 years.

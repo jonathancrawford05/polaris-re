@@ -128,7 +128,8 @@ A fit that fails numerically raises `PolarisComputationError` instead.
 
 The experience-improvement page fits the user's data through the same function and adds partial
 effects, an improvement surface and a run-time estimate (ADR-262, ADR-263, ADR-268). Nothing it shows
-feeds pricing.
+feeds pricing. On 8 calendar years of data or fewer it warns that its 95% band can be too narrow
+(ADR-281, amendment 1).
 
 ## 7. Before ADR-269
 

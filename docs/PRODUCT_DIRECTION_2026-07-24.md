@@ -4200,5 +4200,5 @@ Provenance: INDEPENDENT comparison (Polaris two-start fit vs `mgcv` `quasipoisso
 
 ## Addendum 2026-12-31 — `hgam` 0.6.0 (ADR-270 amendment 2), and the limits of ADR-281
 - **2nd-order (NICE-TO-HAVE):** let the page's `bam` fits use `hgam`'s threads. The adapter would have to pass a thread count on. Source: ADR-270 amendment 2.
-- **2nd-order (NICE-TO-HAVE):** a caption on the page when the data has few years: on 5 and 6 years its 95% band holds the truth only 72% to 74% of the time. Source: ADR-281, PR #301 review.
+- ~~**2nd-order (NICE-TO-HAVE):** a caption on the page when the data has few years: on 5 and 6 years its 95% band holds the truth only 72% to 74% of the time. Source: ADR-281, PR #301 review.~~ — **SHIPPED** (PR #303, ADR-281 amendment 1).
 - **2nd-order (NICE-TO-HAVE):** runs of bad years are still read as a trend. The year effects assume that years are independent. Source: ADR-278, ADR-281 "Limits".
