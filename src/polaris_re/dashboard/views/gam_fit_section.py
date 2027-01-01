@@ -68,6 +68,9 @@ DEFAULT_SMOOTHS = (
 YEAR_EFFECT_TERMS = 's(year_effect, bs="re") + s(year_effect, bs="re", by=age_slope)'
 """Each year's own effect on deaths, and its change with age, as in ``fit_improvement``. Without
 them a good or bad year is read as a trend, and the projection starts from it (ADR-281)."""
+FEW_YEARS = 8
+"""On this many calendar years or fewer the page warns that its band can be too narrow. It is the
+largest number on which the band held the truth less than 80% of the time (ADR-281, amendment 1)."""
 LOG_EXPOSURE = "log_exposure"
 EXPECTED_OFFSET = "log_expected"
 """``ln(central_exposure * q_base)``, added when ``q_base`` is present (ADR-263 decision 4): the
@@ -590,6 +593,28 @@ def year_effect_note(fit: GamFit) -> str:
     )
 
 
+def few_years_warning(fit: GamFit, data: pl.DataFrame, year_var: str, level: float) -> str | None:
+    """That the band can be too narrow on few calendar years; ``None`` when there are enough.
+
+    The figures are for the page's formula on made-up data, with its year effects and without them.
+    """
+    n_years = data[year_var].cast(pl.Float64).floor().drop_nulls().n_unique()
+    if n_years > FEW_YEARS:
+        return None
+    held = (
+        "6 to 8 times in 10"
+        if YEAR_EFFECT in fit.smooth_labels
+        else "about 4 times in 10 for a formula without year effects, like this one"
+    )
+    return (
+        f"Only {n_years} calendar years of data, so the {level:.0%} band can be too narrow: in so "
+        "few years a good or bad year is hard to tell from a trend. In tests on made-up data of 3 "
+        f"to {FEW_YEARS} years, with 500,000 deaths a year and years about 1% above or below the "
+        "trend, the band of the last year, where the projection starts, held the true improvement "
+        f"{held}. With 10,000 deaths a year it was about 9 times in 10 (ADR-281, amendment 1)."
+    )
+
+
 def _show_surface(fit: GamFit, data: pl.DataFrame, engine: Engine, basis: str = "count") -> None:
     st.subheader(f"Improvement surface MI_x(y) — engine: {engine}")
     st.warning(
@@ -634,6 +659,9 @@ def _show_surface(fit: GamFit, data: pl.DataFrame, engine: Engine, basis: str = 
         + "."
     )
     st.caption(year_effect_note(fit))
+    few_years = few_years_warning(fit, data, s.year_var, s.level)
+    if few_years:
+        st.warning(few_years)
     st.download_button(
         "Download MI surface (CSV, HGAM)",
         data=surface_csv(s, mask),
